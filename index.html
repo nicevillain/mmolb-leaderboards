@@ -344,7 +344,7 @@ function summaryFoot(card, qualText) {
 function renderLeaders(view) {
   const sec = currentSection();
   const kind = qualKind(sec);
-  const unit = kind === "ip" ? "IP" : "PA";
+  const unit = { ip: "IP", pa: "PA", chances: "plays" }[kind] || "";
   if (kind && (state.min == null || state.minKind !== kind)) { state.min = defaultMin(kind); state.minKind = kind; }
 
   const chips = h("div", { class: "chips", role: "group", "aria-label": "Board" },
@@ -487,10 +487,12 @@ function renderRail() {
     t.textContent = labels[t.dataset.tab];
     t.setAttribute("aria-selected", String(t.dataset.tab === state.tab));
   });
+  const picker = $("#picker");
+  // Before the Lesser Leagues' first game of a season the index carries the GL board only.
+  if (!state.index.boards.some(b => b.kind !== "gl")) { picker.replaceChildren(); return; }
   const seg = h("div", { class: "seg", role: "group", "aria-label": "League" },
     h("button", { "aria-pressed": String(room === "Greater"), onclick: () => setBoard("gl") }, "Greater"),
     h("button", { "aria-pressed": String(room === "Lesser"), onclick: () => setBoard(state.llBoard) }, "Lesser"));
-  const picker = $("#picker");
   picker.replaceChildren(seg);
   if (room === "Lesser") {
     const sel = h("select", { "aria-label": "Lesser League" },
