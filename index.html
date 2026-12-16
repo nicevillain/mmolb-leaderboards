@@ -207,9 +207,11 @@ table.st tr.hit td.tmc { --hc: var(--tc, var(--accent));
 /* In playoff position: the rank turns accent blue with a small dot — quiet, as on the sheet. */
 table.st tr.spot td.rk { color: var(--accent); }
 table.st tr.spot td.rk::before { content: "\2022\00a0"; }
-/* Out of the race (live season only): faded; out of the last place that counts, struck too. */
-table.st tr.elim td { opacity: .5; }
-table.st tr.elim.gone td.tmc { text-decoration: line-through; }
+/* Out of a race (live season only), in two steps (owner): out of 1st — lightly faded;
+   out of the last place that counts (LL 2nd, GL the playoffs) — faded more and struck. */
+table.st tr.elim1 td { opacity: .8; }
+table.st tr.elim2 td { opacity: .6; }
+table.st tr.elim2 td.tmc { text-decoration: line-through; }
 /* Red at 0 games (or runs) back, fading to black at the scale's far end. */
 td.shade { color: #fff; font-weight: 600; }
 @media (prefers-reduced-motion: no-preference) { .tab, .chip, .toggle { transition: color .15s, background .15s, border-color .15s; } }
@@ -672,7 +674,7 @@ function seasonPicker() {
     seasons.map(n => h("option", { value: n, selected: n === state.stSeason },
       n === state.index.season ? `Season ${n} (current)` : `Season ${n}`)));
   sel.addEventListener("change", () => { state.stSeason = +sel.value; render(); });
-  return h("label", { class: "field", for: "season-select" }, "Season", sel);
+  return h("label", { class: "field", for: "season-select" }, sel);
 }
 
 async function renderStandings(view) {
@@ -705,15 +707,15 @@ function standingsBody(st) {
   const one = state.board.startsWith("ll-") ? state.board.slice(3) : null;
   const lg = Object.fromEntries((st.leagues || []).map(l => [l.key, l]));
   const lgName = k => [lg[k]?.emoji, lg[k]?.name].filter(Boolean).join(" ");
-  const head = (title, legend) => {
+  // The note goes under the tables, at the bottom of the page (owner).
+  const head = title =>
     body.append(h("div", { class: "section-head" }, h("h2", {}, title), h("span", { class: "min" }, st.days)));
-    if (legend) body.append(h("p", { class: "legend" }, legend));
-  };
+  const note = text => { if (text) body.append(h("p", { class: "legend" }, text)); return body; };
+  // Two-step fade: "first" = out of 1st, "second" = out of the last place that counts.
+  const elimCls = e => e === "second" ? "elim2" : e === "first" ? "elim1" : "";
 
   if (state.board === "gl") {
-    head("Greater League Standings", "• Blue rank: in playoff position — the top two in each division, then the two best " +
-      "records left (wildcards). Div GB is measured from each division's 2nd place, WC GB from the 2nd wildcard." +
-      (st.final ? "" : " 🔒 race won, 💀 locked into last; faded teams can no longer reach the playoffs."));
+    head("Greater League Standings");
     const wrap = h("div", { class: "divs" });
     for (const d of st.greater) {
       wrap.append(h("section", { class: "div-block" }, h("h3", {}, d.name),
@@ -723,18 +725,18 @@ function standingsBody(st) {
           { label: "Div GB", cell: r => ({ text: fmtGlGb(r.div_gb) }) },
           { label: "WC GB", cell: r => ({ text: fmtGlGb(r.wc_gb) }) },
           { label: "RD", cell: r => ({ text: signed(r.rd) }) },
-        ], r => [r.spot ? "spot" : "", r.out ? "elim gone" : "", hitCls(st, r)].join(" ").trim()))));
+        ], r => [r.spot ? "spot" : "", elimCls(r.elim), hitCls(st, r)].join(" ").trim()))));
     }
     body.append(wrap);
-    return body;
+    return note("• Blue rank: in playoff position — the top two in each division, then the two best " +
+      "records left (wildcards). Div GB is measured from each division's 2nd place, WC GB from the 2nd wildcard." +
+      (st.final ? "" : " 🔒 race won, 💀 locked into last. Lightly faded: can no longer finish 1st in the " +
+        "division (and its bye). Faded more and struck through: can no longer reach the playoffs."));
   }
 
   const sh = st.shade || {};
   if (state.stSection === "kumite") {
-    head(one ? `Kumite Standings · ${lgName(one)} highlighted` : "Kumite Standings",
-      "Every Lesser League team, seeded by record (W−L) with run differential as the tiebreak. " +
-      "LL Rk is the team's place in its own league. Knives score how close each league's 1st- and 2nd-place races are" +
-      (st.final ? "." : "; 🔒 marks a league whose 1st place is decided."));
+    head(one ? `Kumite Standings · ${lgName(one)} highlighted` : "Kumite Standings");
     const mine = r => (one && st.teams[r.team]?.league === one) || isHit(r.team, stTeam(st, r.team).text) ? "hit" : "";
     const lgEmoji = r => lg[st.teams[r.team]?.league]?.emoji;
     const kShade = shader(sh.kumite_gb, st.kumite.map(r => r.gb));
@@ -758,13 +760,13 @@ function standingsBody(st) {
             text: (r.lock ? "🔒" : "") + (r.knives ? "🔪".repeat(r.knives) : (r.lock ? "" : "—")) }) },
         { label: "<5 #1", cell: r => ({ text: r.under5, title: "teams within 5 games of 1st" }) },
       ], r => one && r.league === one ? "hit" : ""))));
-    return body;
+    return note("Every Lesser League team, seeded by record (W−L) with run differential as the tiebreak. " +
+      "LL Rk is the team's place in its own league. Knives score how close each league's 1st- and 2nd-place races are" +
+      (st.final ? "." : "; 🔒 marks a league whose 1st place is decided."));
   }
 
   // Lesser Standings: every league's top 10, or one league whole.
-  head(one ? `${lgName(one)} Standings` : "Lesser Standings",
-    "• Blue rank: 1st and 2nd, the places that promote." +
-    (st.final ? "" : " 🔒 place decided; faded teams can no longer finish 1st, struck-through ones not even 2nd."));
+  head(one ? `${lgName(one)} Standings` : "Lesser Standings");
   const table = (rows) => {
     const gShade = shader(sh.league_gb, rows.map(r => r.gb));
     return stTable(rows, [
@@ -772,7 +774,7 @@ function standingsBody(st) {
       { label: "W-L", cell: r => ({ text: `${r.w}-${r.l}` }) },
       { label: "RD", cell: r => ({ text: signed(r.rd) }) },
       { label: "GB", cell: r => ({ text: r.lock ? "🔒" : fmtGb(r.gb), cls: "shade", style: gShade(r.lock ? null : r.gb) }) },
-    ], r => [r.spot ? "spot" : "", r.elim ? "elim" : "", r.elim === "second" ? "gone" : "", hitCls(st, r)].join(" ").trim());
+    ], r => [elimCls(r.elim), hitCls(st, r)].join(" ").trim());
   };
   if (one) {
     const rows = st.league_tables[one];
@@ -782,7 +784,8 @@ function standingsBody(st) {
     body.append(h("div", { class: "st-grid" },
       (st.leagues || []).map(l => stCard(lgName(l.key), null, table(st.league_tables[l.key].slice(0, 10))))));
   }
-  return body;
+  return note(st.final ? "" : "🔒 place decided. Lightly faded: can no longer finish 1st. " +
+    "Faded more and struck through: can no longer finish 2nd either.");
 }
 
 document.querySelectorAll(".tab").forEach(t => t.addEventListener("click", () => setTab(t.dataset.tab)));
