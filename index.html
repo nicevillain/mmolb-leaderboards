@@ -207,10 +207,9 @@ table.st tr.hit td.tmc { --hc: var(--tc, var(--accent));
 /* In playoff position (Greater): the rank turns accent blue. A race mark (🔒 ⬆️ 💀) sits
    before the rank number once earned. */
 table.st tr.spot td.rk { color: var(--accent); }
-/* Out of a race (live season only), in two steps (owner): out of 1st — lightly faded;
-   out of the last place that counts (LL 2nd, GL the playoffs) — faded more and struck. */
-table.st tr.elim1 td { opacity: .8; }
-table.st tr.elim2 td { opacity: .6; }
+/* Out of a race (live season only), in two steps (owner): out of 1st — faded; out of the
+   last place that counts (LL 2nd, GL the playoffs) — the same fade, struck through too. */
+table.st tr.elim1 td, table.st tr.elim2 td { opacity: .6; }
 table.st tr.elim2 td.tmc { text-decoration: line-through; }
 /* Red at 0 games (or runs) back, fading to black at the scale's far end. */
 td.shade { color: #fff; font-weight: 600; }
@@ -732,8 +731,8 @@ function standingsBody(st) {
     }
     body.append(wrap);
     return note(st.final ? "" : "🔒 division won (and its bye). ⬆️ playoff spot clinched. " +
-      "💀 locked into last in the division. Lightly faded: can no longer win the division. " +
-      "Faded more and struck through: can no longer reach the playoffs.");
+      "💀 locked into last in the division. Faded: can no longer win the division. " +
+      "Faded and struck through: can no longer reach the playoffs.");
   }
 
   const sh = st.shade || {};
@@ -787,7 +786,7 @@ function standingsBody(st) {
       (st.leagues || []).map(l => stCard(lgName(l.key), null, table(st.league_tables[l.key].slice(0, 10))))));
   }
   return note(st.final ? "" : "🔒 place decided. ⬆️ top 2 guaranteed, 1st or 2nd still open. " +
-    "Lightly faded: can no longer finish 1st. Faded more and struck through: can no longer finish 2nd either.");
+    "Faded: can no longer finish 1st. Faded and struck through: can no longer finish 2nd either.");
 }
 
 document.querySelectorAll(".tab").forEach(t => t.addEventListener("click", () => setTab(t.dataset.tab)));
