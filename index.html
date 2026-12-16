@@ -183,6 +183,35 @@ td.pos { font-weight: 700; color: var(--fg); width: 52px; }
 .state { padding: 48px 0; text-align: center; color: var(--muted); }
 .state.err { color: var(--fg); }
 footer { color: var(--muted); font-size: 12.5px; border-top: 1px solid var(--line); padding-top: 12px; }
+/* ── Standings tab ── */
+.st-grid { display: grid; gap: 14px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 400px), 1fr)); }
+/* A single table is held to the LesserStar roster's width, so its numbers stay near its names. */
+.st-one { max-width: 560px; }
+table.st { border-collapse: collapse; width: 100%; }
+table.st th { font: 700 12.5px/1 var(--body); color: var(--muted); text-align: right; padding: 10px;
+  border-bottom: 1px solid var(--line); white-space: nowrap; }
+table.st td { padding: 6px 10px; border-bottom: 1px solid var(--row-line); text-align: right; white-space: nowrap;
+  font-size: 13.5px; }
+table.st tr:last-child td { border-bottom: 0; }
+table.st .l { text-align: left; }
+table.st td.rk { width: 1%; padding-right: 4px; }
+/* The team cell carries the team colour, as the leader rows do. */
+table.st td.tmc { background: color-mix(in oklab, var(--tc, var(--surface)) 36%, var(--surface));
+  box-shadow: inset 4px 0 0 var(--tc, transparent); max-width: 0; width: 100%;
+  overflow: hidden; text-overflow: ellipsis; font-weight: 600; }
+table.st tr.hit td.tmc { --hc: var(--tc, var(--accent));
+  box-shadow: inset 4px 0 0 var(--hc), inset 0 0 0 2px var(--hc); }
+@supports (color: oklch(from red l c h)) {
+  table.st tr.hit td.tmc { --hc: oklch(from var(--tc, var(--accent)) max(l, 0.75) c h); }
+}
+/* In playoff position: the rank turns accent blue with a small dot — quiet, as on the sheet. */
+table.st tr.spot td.rk { color: var(--accent); }
+table.st tr.spot td.rk::before { content: "\2022\00a0"; }
+/* Out of the race (live season only): faded; out of the last place that counts, struck too. */
+table.st tr.elim td { opacity: .5; }
+table.st tr.elim.gone td.tmc { text-decoration: line-through; }
+/* Red at 0 games (or runs) back, fading to black at the scale's far end. */
+td.shade { color: #fff; font-weight: 600; }
 @media (prefers-reduced-motion: no-preference) { .tab, .chip, .toggle { transition: color .15s, background .15s, border-color .15s; } }
 </style>
 </head>
@@ -197,6 +226,7 @@ footer { color: var(--muted); font-size: 12.5px; border-top: 1px solid var(--lin
     <nav class="tabs" role="tablist" aria-label="Boards">
       <button class="tab" role="tab" id="tab-leaders" data-tab="leaders" aria-selected="true">Greater League Leaders</button>
       <button class="tab" role="tab" id="tab-teams" data-tab="teams" aria-selected="false">Greater Teams</button>
+      <button class="tab" role="tab" id="tab-standings" data-tab="standings" aria-selected="false" hidden>Standings</button>
       <button class="tab" role="tab" id="tab-superstar" data-tab="superstar" aria-selected="false">SuperStar Rosters</button>
     </nav>
     <div class="picker" id="picker"></div>
@@ -225,8 +255,9 @@ const h = (tag, attrs = {}, ...kids) => {
 
 // `data` is the board on screen; `boards` caches each board file once fetched.
 const state = { index: null, boards: {}, data: null, board: "gl", llBoard: "ll", pending: null,
-  tab: "leaders", section: "batting", teamSection: null, min: null, query: "", team: "", alts: false };
-const TABS = ["leaders", "teams", "superstar"];
+  tab: "leaders", section: "batting", teamSection: null, min: null, query: "", team: "", alts: false,
+  standings: {}, stSeason: null, stSection: "lesser" };
+const TABS = ["leaders", "teams", "standings", "superstar"];
 const store = {
   get(k) { try { return localStorage.getItem("mmolb-lb:" + k); } catch { return null; } },
   set(k, v) { try { localStorage.setItem("mmolb-lb:" + k, v); } catch { /* storage blocked */ } },
@@ -247,10 +278,12 @@ function fmtVal(v, fmt, summary = false) {
   return String(v);
 }
 
-function teamLabel(tid) {
+// `plain` leaves out the league emoji — on the Greater board that is the division's
+// (Clover / Pineapple), which SuperStar Rosters already names in each heading (owner).
+function teamLabel(tid, plain = false) {
   const t = state.data.teams[tid];
   if (!t) return { text: "", color: null };
-  return { text: [t.league_emoji, t.emoji].filter(Boolean).join("") + " " + t.name, color: t.color };
+  return { text: [plain ? null : t.league_emoji, t.emoji].filter(Boolean).join("") + " " + t.name, color: t.color };
 }
 
 // A player's name, linked to their MMOLB page when the id is known.
@@ -384,6 +417,9 @@ function renderGridOnly() {
     grid.replaceChildren(...sec.cards.map(c => playerCard(c, state.min, kind, sec.min)));
   } else if (state.tab === "teams") {
     $("#card-grid")?.replaceWith(teamsGrid(currentTeamSection()));
+  } else if (state.tab === "standings") {
+    const st = state.standings[state.stSeason];
+    if (st) $("#st-body")?.replaceWith(standingsBody(st));
   } else {
     $("#ss-divs")?.replaceWith(superstarDivs());
   }
@@ -429,7 +465,7 @@ function teamsGrid(sec) {
 // ── SuperStar rosters ──
 function slotCell(e, cls = "") {
   if (!e || e.player === "—") return h("td", { class: cls }, h("div", { class: "slot" }, "—"));
-  const { text: team, color } = teamLabel(e.team_id);
+  const { text: team, color } = teamLabel(e.team_id, state.board === "gl");
   const classes = ["slot", e.tied ? "tied" : "", e.status === "confirmed" ? "dim" : "",
     isHit(e.team_id, e.player, team) ? "hit" : ""].join(" ");
   return h("td", { class: cls },
@@ -473,7 +509,8 @@ function superstarDivs() {
     });
     table.append(body);
     wrap.append(h("section", { class: "div-block" },
-      h("h3", {}, [d.emoji, d.title].filter(Boolean).join(" ")),
+      // Greater divisions are named plainly (owner); a Lesser roster keeps its league emoji.
+      h("h3", {}, [state.board === "gl" ? null : d.emoji, d.title].filter(Boolean).join(" ")),
       h("div", { class: "tbl" }, table)));
   }
   return wrap;
@@ -482,10 +519,12 @@ function superstarDivs() {
 // ── room picker: Greater | Lesser, and which Lesser board ──
 function renderRail() {
   const room = state.board === "gl" ? "Greater" : "Lesser";
-  const labels = { leaders: `${room} League Leaders`, teams: `${room} Teams`, superstar: superstarName() };
+  const labels = { leaders: `${room} League Leaders`, teams: `${room} Teams`, standings: "Standings",
+    superstar: superstarName() };
   document.querySelectorAll(".tab").forEach(t => {
     t.textContent = labels[t.dataset.tab];
     t.setAttribute("aria-selected", String(t.dataset.tab === state.tab));
+    if (t.dataset.tab === "standings") t.hidden = !hasStandings();
   });
   const picker = $("#picker");
   // Before the Lesser Leagues' first game of a season the index carries the GL board only.
@@ -544,6 +583,7 @@ function render() {
   view.replaceChildren();
   if (state.tab === "leaders") renderLeaders(view);
   else if (state.tab === "teams") renderTeams(view);
+  else if (state.tab === "standings" && hasStandings()) renderStandings(view);
   else renderSuperstar(view);
   window.scrollTo(0, scroll);
 }
@@ -552,6 +592,197 @@ function setTab(tab, push = true) {
   state.tab = tab;
   if (push) history.replaceState(null, "", `#${state.board}/${tab}`);
   render();
+}
+
+// ════ Standings ════
+// Every number arrives computed in standings/s<N>.json (visualizations/analysis/standings_web.py,
+// on the Lesser Standings sheet's own functions); the page only lays it out. One file per
+// season, fetched when its season is picked and kept for the visit. A prior season's file
+// never changes.
+const hasStandings = () => !!state.index?.standings?.seasons?.length;
+
+// Games back on a Lesser table: "—" for the leader, then 1.0, 3.5.
+const fmtGb = v => v == null ? "—" : Number(v).toFixed(1);
+const signed = v => v == null ? "" : (v > 0 ? "+" + v : String(v));
+const ordinal = n => n + (n % 100 >= 11 && n % 100 <= 13 ? "th" : ({ 1: "st", 2: "nd", 3: "rd" }[n % 10] || "th"));
+// A Greater GB cell as the sheet's number format draws it (`0.0;"+"0.0;"--"`): behind plain,
+// ahead with a "+", the team holding the spot "--". Strings (RD, +RD, a lock, a skull) as sent.
+const fmtGlGb = v => typeof v !== "number" ? (v ?? "") : v === 0 ? "--" : v < 0 ? "+" + (-v).toFixed(1) : v.toFixed(1);
+
+// Red (#ff0000) to black, as the sheet's colour scales. cfg is one entry of the file's
+// "shade": {mode: "minmax"} spans the shown values' lowest to highest; {mode: "fixed",
+// lo, hi} spans lo to hi. A cell with no number (the leader, a lock) stays black.
+function shader(cfg, values) {
+  if (!cfg) return () => null;
+  const nums = values.filter(v => typeof v === "number");
+  const lo = cfg.mode === "fixed" ? cfg.lo : Math.min(...nums);
+  const hi = cfg.mode === "fixed" ? cfg.hi : Math.max(...nums);
+  return v => {
+    if (typeof v !== "number") return "background:#000";
+    const t = hi > lo ? Math.min(Math.max((hi - v) / (hi - lo), 0), 1) : 1;
+    return `background:rgb(${Math.round(255 * t)},0,0)`;
+  };
+}
+
+async function loadStandings(season) {
+  if (state.standings[season]) return state.standings[season];
+  const path = state.index.standings.file.replace("{season}", season);
+  const res = await fetch(`${path}?v=${encodeURIComponent(state.index.generated_at)}`);
+  if (!res.ok) throw new Error(`the Season ${season} standings answered ${res.status}`);
+  const data = await res.json();
+  if (data.schema !== 1) throw new Error(`unexpected standings data version ${data.schema}`);
+  return (state.standings[season] = data);
+}
+
+function stTeam(st, tid) {
+  const t = st.teams[tid] || {};
+  return { text: [t.emoji, t.name].filter(Boolean).join(" "), color: t.color };
+}
+
+// One ranked table in a card. cols: [{label, l, cell(row) -> {text, cls, style, title}}];
+// rowCls(row) adds row classes (spot / elim / gone / hit).
+function stTable(rows, cols, rowCls = () => "") {
+  const table = h("table", { class: "st" },
+    h("thead", {}, h("tr", {}, h("th", { class: "l" }, "#"),
+      cols.map(c => h("th", { class: c.l ? "l" : null }, c.label)))));
+  const body = h("tbody");
+  rows.forEach((r, i) => {
+    body.append(h("tr", { class: rowCls(r) || null }, h("td", { class: "rk" }, i + 1),
+      cols.map(c => { const v = c.cell(r);
+        return h("td", { class: v.cls || null, style: v.style || null, title: v.title || null }, v.text); })));
+  });
+  table.append(body);
+  return h("div", { style: "overflow-x:auto" }, table);
+}
+function stCard(title, note, table) {
+  return h("article", { class: "card" }, h("h3", {}, title, note ? h("small", {}, note) : null), table);
+}
+
+// The team column; prefix(row) puts the league emoji first on the cross-league cards.
+function teamCol(st, prefix = null) {
+  return { label: "Team", l: true, cell: r => { const t = stTeam(st, r.team);
+    const text = [prefix?.(r), t.text].filter(Boolean).join(" ");
+    return { cls: "l tmc", style: t.color ? `--tc:${t.color}` : null, title: text, text }; } };
+}
+function hitCls(st, r) { return isHit(r.team, stTeam(st, r.team).text) ? "hit" : ""; }
+
+function seasonPicker() {
+  const seasons = state.index.standings.seasons;
+  const sel = h("select", { id: "season-select", "aria-label": "Season" },
+    seasons.map(n => h("option", { value: n, selected: n === state.stSeason },
+      n === state.index.season ? `Season ${n} (current)` : `Season ${n}`)));
+  sel.addEventListener("change", () => { state.stSeason = +sel.value; render(); });
+  return h("label", { class: "field", for: "season-select" }, "Season", sel);
+}
+
+async function renderStandings(view) {
+  state.stSeason ??= state.index.season;
+  const season = state.stSeason;
+  let st = state.standings[season];
+  if (!st) {
+    view.append(h("div", { class: "state" }, "Loading standings…"));
+    try { st = await loadStandings(season); }
+    catch (e) { view.replaceChildren(h("div", { class: "state err" }, `Couldn't load the standings: ${e.message}.`)); return; }
+    if (state.tab !== "standings" || state.stSeason !== season) return;   // the viewer moved on
+    view.replaceChildren();
+  }
+  const controls = h("div", { class: "controls" });
+  if (state.board !== "gl") {
+    controls.append(h("div", { class: "chips", role: "group", "aria-label": "Standings" },
+      [["lesser", "Lesser Standings"], ["kumite", "Kumite Standings"]].map(([key, title]) => h("button", {
+        class: "chip", "aria-pressed": String(state.stSection === key),
+        onclick: () => { state.stSection = key; store.set("st_section", key); render(); },
+      }, title))));
+  }
+  controls.append(h("span", { class: "spacer" }), ...searchBox(), seasonPicker());
+  view.append(controls);
+  view.append(standingsBody(st));
+}
+
+// Everything under the controls; redrawn alone while typing in the highlight box.
+function standingsBody(st) {
+  const body = h("div", { id: "st-body", style: "display:grid;gap:14px" });
+  const one = state.board.startsWith("ll-") ? state.board.slice(3) : null;
+  const lg = Object.fromEntries((st.leagues || []).map(l => [l.key, l]));
+  const lgName = k => [lg[k]?.emoji, lg[k]?.name].filter(Boolean).join(" ");
+  const head = (title, legend) => {
+    body.append(h("div", { class: "section-head" }, h("h2", {}, title), h("span", { class: "min" }, st.days)));
+    if (legend) body.append(h("p", { class: "legend" }, legend));
+  };
+
+  if (state.board === "gl") {
+    head("Greater League Standings", "• Blue rank: in playoff position — the top two in each division, then the two best " +
+      "records left (wildcards). Div GB is measured from each division's 2nd place, WC GB from the 2nd wildcard." +
+      (st.final ? "" : " 🔒 race won, 💀 locked into last; faded teams can no longer reach the playoffs."));
+    const wrap = h("div", { class: "divs" });
+    for (const d of st.greater) {
+      wrap.append(h("section", { class: "div-block" }, h("h3", {}, d.name),
+        h("div", { class: "tbl" }, stTable(d.rows, [
+          teamCol(st),
+          { label: "W-L", cell: r => ({ text: `${r.w}-${r.l}` }) },
+          { label: "Div GB", cell: r => ({ text: fmtGlGb(r.div_gb) }) },
+          { label: "WC GB", cell: r => ({ text: fmtGlGb(r.wc_gb) }) },
+          { label: "RD", cell: r => ({ text: signed(r.rd) }) },
+        ], r => [r.spot ? "spot" : "", r.out ? "elim gone" : "", hitCls(st, r)].join(" ").trim()))));
+    }
+    body.append(wrap);
+    return body;
+  }
+
+  const sh = st.shade || {};
+  if (state.stSection === "kumite") {
+    head(one ? `Kumite Standings · ${lgName(one)} highlighted` : "Kumite Standings",
+      "Every Lesser League team, seeded by record (W−L) with run differential as the tiebreak. " +
+      "LL Rk is the team's place in its own league. Knives score how close each league's 1st- and 2nd-place races are" +
+      (st.final ? "." : "; 🔒 marks a league whose 1st place is decided."));
+    const mine = r => (one && st.teams[r.team]?.league === one) || isHit(r.team, stTeam(st, r.team).text) ? "hit" : "";
+    const lgEmoji = r => lg[st.teams[r.team]?.league]?.emoji;
+    const kShade = shader(sh.kumite_gb, st.kumite.map(r => r.gb));
+    const rShade = shader(sh.run_diff_rb, st.run_diff.map(r => r.rb));
+    body.append(h("div", { class: "st-grid" },
+      stCard("Kumite Bracket Seeding", null, stTable(st.kumite, [
+        teamCol(st, lgEmoji),
+        { label: "GB", cell: r => ({ text: fmtGb(r.gb), cls: "shade", style: kShade(r.gb) }) },
+        { label: "RD", cell: r => ({ text: signed(r.rd) }) },
+        { label: "LL Rk", cell: r => ({ text: ordinal(r.ll_rank) }) },
+      ], mine)),
+      stCard("Run Difference Rankings", null, stTable(st.run_diff, [
+        teamCol(st, lgEmoji),
+        { label: "WD", cell: r => ({ text: signed(r.wd) }) },
+        { label: "RD", cell: r => ({ text: signed(r.rd) }) },
+        { label: "RB", cell: r => ({ text: r.rb == null ? "—" : r.rb, cls: "shade", style: rShade(r.rb) }) },
+      ], mine)),
+      stCard("Knife Fight Rankings", null, stTable(st.knife_fight, [
+        { label: "League", l: true, cell: r => ({ cls: "l", text: lgName(r.league), title: `score ${r.total}` }) },
+        { label: "Knives", l: true, cell: r => ({ cls: "l",
+            text: (r.lock ? "🔒" : "") + (r.knives ? "🔪".repeat(r.knives) : (r.lock ? "" : "—")) }) },
+        { label: "<5 #1", cell: r => ({ text: r.under5, title: "teams within 5 games of 1st" }) },
+      ], r => one && r.league === one ? "hit" : ""))));
+    return body;
+  }
+
+  // Lesser Standings: every league's top 10, or one league whole.
+  head(one ? `${lgName(one)} Standings` : "Lesser Standings",
+    "• Blue rank: 1st and 2nd, the places that promote." +
+    (st.final ? "" : " 🔒 place decided; faded teams can no longer finish 1st, struck-through ones not even 2nd."));
+  const table = (rows) => {
+    const gShade = shader(sh.league_gb, rows.map(r => r.gb));
+    return stTable(rows, [
+      teamCol(st),
+      { label: "W-L", cell: r => ({ text: `${r.w}-${r.l}` }) },
+      { label: "RD", cell: r => ({ text: signed(r.rd) }) },
+      { label: "GB", cell: r => ({ text: r.lock ? "🔒" : fmtGb(r.gb), cls: "shade", style: gShade(r.lock ? null : r.gb) }) },
+    ], r => [r.spot ? "spot" : "", r.elim ? "elim" : "", r.elim === "second" ? "gone" : "", hitCls(st, r)].join(" ").trim());
+  };
+  if (one) {
+    const rows = st.league_tables[one];
+    body.append(rows ? h("div", { class: "tbl st-one" }, table(rows))
+                     : h("div", { class: "state" }, `${lgName(one) || "This league"} has no standings for Season ${st.season}.`));
+  } else {
+    body.append(h("div", { class: "st-grid" },
+      (st.leagues || []).map(l => stCard(lgName(l.key), null, table(st.league_tables[l.key].slice(0, 10))))));
+  }
+  return body;
 }
 
 document.querySelectorAll(".tab").forEach(t => t.addEventListener("click", () => setTab(t.dataset.tab)));
@@ -570,6 +801,7 @@ async function load() {
     const known = key => index.boards.some(b => b.key === key);
     // Section picks are per tab, not per board: a key the board lacks falls back to its first.
     state.section = store.get("section") || state.section;
+    if (["lesser", "kumite"].includes(store.get("st_section"))) state.stSection = store.get("st_section");
     state.teamSection = store.get("team_section");
     const savedLl = store.get("ll_board");
     if (known(savedLl)) state.llBoard = savedLl;
