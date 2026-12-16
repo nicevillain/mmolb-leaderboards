@@ -730,8 +730,8 @@ function standingsBody(st) {
         ], r => [r.spot ? "spot" : "", elimCls(r.elim), hitCls(st, r)].join(" ").trim()))));
     }
     body.append(wrap);
-    return note(st.final ? "" : "🔒 division won (and its bye). ⬆️ playoff spot clinched. " +
-      "💀 locked into last in the division. Faded: can no longer win the division. " +
+    return note(st.final ? "" : "🔒 division won. ⬆️ playoff spot clinched. " +
+      "💀 locked into last. Faded: can no longer win the division. " +
       "Faded and struck through: can no longer reach the playoffs.");
   }
 
@@ -785,8 +785,8 @@ function standingsBody(st) {
     body.append(h("div", { class: "st-grid" },
       (st.leagues || []).map(l => stCard(lgName(l.key), null, table(st.league_tables[l.key].slice(0, 10))))));
   }
-  return note(st.final ? "" : "🔒 place decided. ⬆️ top 2 guaranteed, 1st or 2nd still open. " +
-    "Faded: can no longer finish 1st. Faded and struck through: can no longer finish 2nd either.");
+  return note(st.final ? "" : "🔒 place decided. ⬆️ top 2 guaranteed. " +
+    "Faded: can no longer finish 1st. Faded and struck through: can no longer finish 2nd.");
 }
 
 document.querySelectorAll(".tab").forEach(t => t.addEventListener("click", () => setTab(t.dataset.tab)));
