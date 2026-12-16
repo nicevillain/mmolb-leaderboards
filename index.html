@@ -736,6 +736,22 @@ function standingsBody(st) {
   }
 
   const sh = st.shade || {};
+  // One league's standings table (W-L, RD, GB), and that league whole in its own block.
+  const table = (rows) => {
+    const gShade = shader(sh.league_gb, rows.map(r => r.gb));
+    return stTable(rows, [
+      teamCol(st),
+      { label: "W-L", cell: r => ({ text: `${r.w}-${r.l}` }) },
+      { label: "RD", cell: r => ({ text: signed(r.rd) }) },
+      { label: "GB", cell: r => ({ text: fmtGb(r.gb), cls: "shade", style: gShade(r.gb) }) },
+    ], r => [elimCls(r.elim), hitCls(st, r)].join(" ").trim());
+  };
+  const wholeLeague = key => st.league_tables[key]
+    ? h("div", { class: "tbl st-one" }, table(st.league_tables[key]))
+    : h("div", { class: "state" }, `${lgName(key) || "This league"} has no standings for Season ${st.season}.`);
+  const llNote = st.final ? "" : "🔒 place decided. ⬆️ top 2 guaranteed. " +
+    "Faded: can no longer finish 1st. Faded and struck through: can no longer finish 2nd.";
+
   if (state.stSection === "kumite") {
     head(one ? `Kumite Standings · ${lgName(one)} highlighted` : "Kumite Standings");
     const mine = r => (one && st.teams[r.team]?.league === one) || isHit(r.team, stTeam(st, r.team).text) ? "hit" : "";
@@ -761,32 +777,23 @@ function standingsBody(st) {
             text: (r.lock ? "🔒" : "") + (r.knives ? "🔪".repeat(r.knives) : (r.lock ? "" : "—")) }) },
         { label: "<5 #1", cell: r => ({ text: r.under5, title: "teams within 5 games of 1st" }) },
       ], r => one && r.league === one ? "hit" : ""))));
-    return note("Every Lesser League team, seeded by record (W−L) with run differential as the tiebreak. " +
+    // A picked league's full table follows, so its race sits next to its knife fight (owner).
+    if (one) { head(`${lgName(one)} Standings`); body.append(wholeLeague(one)); }
+    note("Every Lesser League team, seeded by record (W−L) with run differential as the tiebreak. " +
       "LL Rk is the team's place in its own league. Knives score how close each league's 1st- and 2nd-place races are" +
       (st.final ? "." : "; 🔒 marks a league whose 1st place is decided."));
+    return one ? note(llNote) : body;
   }
 
   // Lesser Standings: every league's top 10, or one league whole.
   head(one ? `${lgName(one)} Standings` : "Lesser Standings");
-  const table = (rows) => {
-    const gShade = shader(sh.league_gb, rows.map(r => r.gb));
-    return stTable(rows, [
-      teamCol(st),
-      { label: "W-L", cell: r => ({ text: `${r.w}-${r.l}` }) },
-      { label: "RD", cell: r => ({ text: signed(r.rd) }) },
-      { label: "GB", cell: r => ({ text: fmtGb(r.gb), cls: "shade", style: gShade(r.gb) }) },
-    ], r => [elimCls(r.elim), hitCls(st, r)].join(" ").trim());
-  };
   if (one) {
-    const rows = st.league_tables[one];
-    body.append(rows ? h("div", { class: "tbl st-one" }, table(rows))
-                     : h("div", { class: "state" }, `${lgName(one) || "This league"} has no standings for Season ${st.season}.`));
+    body.append(wholeLeague(one));
   } else {
     body.append(h("div", { class: "st-grid" },
       (st.leagues || []).map(l => stCard(lgName(l.key), null, table(st.league_tables[l.key].slice(0, 10))))));
   }
-  return note(st.final ? "" : "🔒 place decided. ⬆️ top 2 guaranteed. " +
-    "Faded: can no longer finish 1st. Faded and struck through: can no longer finish 2nd.");
+  return note(llNote);
 }
 
 document.querySelectorAll(".tab").forEach(t => t.addEventListener("click", () => setTab(t.dataset.tab)));
