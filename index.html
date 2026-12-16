@@ -629,7 +629,7 @@ async function loadStandings(season) {
   if (state.standings[season]) return state.standings[season];
   const path = state.index.standings.file.replace("{season}", season);
   const res = await fetch(`${path}?v=${encodeURIComponent(state.index.generated_at)}`);
-  if (!res.ok) throw new Error(`the Season ${season} standings answered ${res.status}`);
+  if (!res.ok) throw new Error(`the ${season === "all" ? "All Time" : `Season ${season}`} standings answered ${res.status}`);
   const data = await res.json();
   if (data.schema !== 1) throw new Error(`unexpected standings data version ${data.schema}`);
   return (state.standings[season] = data);
@@ -674,8 +674,9 @@ function seasonPicker() {
   const seasons = state.index.standings.seasons;
   const sel = h("select", { id: "season-select", "aria-label": "Season" },
     seasons.map(n => h("option", { value: n, selected: n === state.stSeason },
-      n === state.index.season ? `Season ${n} (current)` : `Season ${n}`)));
-  sel.addEventListener("change", () => { state.stSeason = +sel.value; render(); });
+      n === "all" ? "All Time" : n === state.index.season ? `Season ${n} (current)` : `Season ${n}`)));
+  // "all" is All Time (standings_web.py: every season summed per team).
+  sel.addEventListener("change", () => { state.stSeason = sel.value === "all" ? "all" : +sel.value; render(); });
   return h("label", { class: "field", for: "season-select" }, sel);
 }
 
@@ -748,7 +749,7 @@ function standingsBody(st) {
   };
   const wholeLeague = key => st.league_tables[key]
     ? h("div", { class: "tbl st-one" }, table(st.league_tables[key]))
-    : h("div", { class: "state" }, `${lgName(key) || "This league"} has no standings for Season ${st.season}.`);
+    : h("div", { class: "state" }, `${lgName(key) || "This league"} has no standings for ${st.season === "all" ? "All Time" : `Season ${st.season}`}.`);
   const llNote = st.final ? "" : "🔒 place decided. ⬆️ top 2 guaranteed. " +
     "Faded: can no longer finish 1st. Faded and struck through: can no longer finish 2nd.";
 
