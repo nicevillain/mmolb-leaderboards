@@ -204,9 +204,9 @@ table.st tr.hit td.tmc { --hc: var(--tc, var(--accent));
 @supports (color: oklch(from red l c h)) {
   table.st tr.hit td.tmc { --hc: oklch(from var(--tc, var(--accent)) max(l, 0.75) c h); }
 }
-/* In playoff position: the rank turns accent blue with a small dot — quiet, as on the sheet. */
+/* In playoff position (Greater): the rank turns accent blue. A race mark (🔒 ⬆️ 💀) sits
+   before the rank number once earned. */
 table.st tr.spot td.rk { color: var(--accent); }
-table.st tr.spot td.rk::before { content: "\2022\00a0"; }
 /* Out of a race (live season only), in two steps (owner): out of 1st — lightly faded;
    out of the last place that counts (LL 2nd, GL the playoffs) — faded more and struck. */
 table.st tr.elim1 td { opacity: .8; }
@@ -641,15 +641,18 @@ function stTeam(st, tid) {
   return { text: [t.emoji, t.name].filter(Boolean).join(" "), color: t.color };
 }
 
+// The race mark a row has earned, drawn before its rank (standings_web.py: `mark`).
+const MARKS = { lock: "🔒", up: "⬆️", skull: "💀" };
 // One ranked table in a card. cols: [{label, l, cell(row) -> {text, cls, style, title}}];
-// rowCls(row) adds row classes (spot / elim / gone / hit).
+// rowCls(row) adds row classes (spot / elim1 / elim2 / hit).
 function stTable(rows, cols, rowCls = () => "") {
   const table = h("table", { class: "st" },
     h("thead", {}, h("tr", {}, h("th", { class: "l" }, "#"),
       cols.map(c => h("th", { class: c.l ? "l" : null }, c.label)))));
   const body = h("tbody");
   rows.forEach((r, i) => {
-    body.append(h("tr", { class: rowCls(r) || null }, h("td", { class: "rk" }, i + 1),
+    body.append(h("tr", { class: rowCls(r) || null },
+      h("td", { class: "rk" }, r.mark ? `${MARKS[r.mark]}\u00a0${i + 1}` : i + 1),
       cols.map(c => { const v = c.cell(r);
         return h("td", { class: v.cls || null, style: v.style || null, title: v.title || null }, v.text); })));
   });
@@ -728,10 +731,9 @@ function standingsBody(st) {
         ], r => [r.spot ? "spot" : "", elimCls(r.elim), hitCls(st, r)].join(" ").trim()))));
     }
     body.append(wrap);
-    return note("• Blue rank: in playoff position — the top two in each division, then the two best " +
-      "records left (wildcards). Div GB is measured from each division's 2nd place, WC GB from the 2nd wildcard." +
-      (st.final ? "" : " 🔒 race won, 💀 locked into last. Lightly faded: can no longer finish 1st in the " +
-        "division (and its bye). Faded more and struck through: can no longer reach the playoffs."));
+    return note(st.final ? "" : "🔒 division won (and its bye). ⬆️ playoff spot clinched. " +
+      "💀 locked into last in the division. Lightly faded: can no longer win the division. " +
+      "Faded more and struck through: can no longer reach the playoffs.");
   }
 
   const sh = st.shade || {};
@@ -773,7 +775,7 @@ function standingsBody(st) {
       teamCol(st),
       { label: "W-L", cell: r => ({ text: `${r.w}-${r.l}` }) },
       { label: "RD", cell: r => ({ text: signed(r.rd) }) },
-      { label: "GB", cell: r => ({ text: r.lock ? "🔒" : fmtGb(r.gb), cls: "shade", style: gShade(r.lock ? null : r.gb) }) },
+      { label: "GB", cell: r => ({ text: fmtGb(r.gb), cls: "shade", style: gShade(r.gb) }) },
     ], r => [elimCls(r.elim), hitCls(st, r)].join(" ").trim());
   };
   if (one) {
@@ -784,8 +786,8 @@ function standingsBody(st) {
     body.append(h("div", { class: "st-grid" },
       (st.leagues || []).map(l => stCard(lgName(l.key), null, table(st.league_tables[l.key].slice(0, 10))))));
   }
-  return note(st.final ? "" : "🔒 place decided. Lightly faded: can no longer finish 1st. " +
-    "Faded more and struck through: can no longer finish 2nd either.");
+  return note(st.final ? "" : "🔒 place decided. ⬆️ top 2 guaranteed, 1st or 2nd still open. " +
+    "Lightly faded: can no longer finish 1st. Faded more and struck through: can no longer finish 2nd either.");
 }
 
 document.querySelectorAll(".tab").forEach(t => t.addEventListener("click", () => setTab(t.dataset.tab)));
