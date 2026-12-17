@@ -654,14 +654,21 @@ const MARKS = { lock: "🔒", up: "⬆️", skull: "💀" };
 // click best-first (highest, or lowest where `asc`; a name A-Z), a second click reverses.
 // The "#" keeps each row's place in the file's order, so a re-sorted view never
 // renumbers the standings; rows with no value sort last either way.
-function stTable(rows, cols, rowCls = () => "", sortable = false) {
+// limit (All Time Kumite, owner): draw only the first `limit` rows until the viewer sorts or
+// presses "Show all" — the file holds every team, so a sort ranks the whole field.
+function stTable(rows, cols, rowCls = () => "", sortable = false, limit = null) {
   const ranked = rows.map((r, i) => ({ r, rank: i + 1 }));
   const body = h("tbody");
-  const fill = list => body.replaceChildren(...list.map(({ r, rank }) =>
+  let capped = limit != null && ranked.length > limit;
+  const more = capped ? h("button", { class: "chip", type: "button", style: "margin-top:8px",
+    onclick: () => { uncap(); fill(shown); } }, `Show all ${ranked.length} teams`) : null;
+  const uncap = () => { capped = false; more?.remove(); };
+  let shown = ranked;
+  const fill = list => (shown = list, body.replaceChildren(...(capped ? list.slice(0, limit) : list).map(({ r, rank }) =>
     h("tr", { class: rowCls(r) || null },
       h("td", { class: "rk" }, r.mark ? `${MARKS[r.mark]}\u00a0${rank}` : rank),
       cols.map(c => { const v = c.cell(r);
-        return h("td", { class: v.cls || null, style: v.style || null, title: v.title || null }, v.text); }))));
+        return h("td", { class: v.cls || null, style: v.style || null, title: v.title || null }, v.text); })))));
   let by = null, desc = true;
   const heads = cols.map(c => {
     const th = h("th", { class: c.l ? "l" : null, scope: "col" });
@@ -671,6 +678,7 @@ function stTable(rows, cols, rowCls = () => "", sortable = false) {
       by = c;
       heads.forEach(x => x.removeAttribute("aria-sort"));
       th.setAttribute("aria-sort", desc ? "descending" : "ascending");
+      uncap();
       const key = x => c.sort(x.r);
       fill([...ranked].sort((a, b) => {
         const va = key(a), vb = key(b);
@@ -684,7 +692,7 @@ function stTable(rows, cols, rowCls = () => "", sortable = false) {
   fill(ranked);
   const table = h("table", { class: "st" },
     h("thead", {}, h("tr", {}, h("th", { class: "l", scope: "col" }, "#"), heads)), body);
-  return h("div", { style: "overflow-x:auto" }, table);
+  return h("div", { style: "overflow-x:auto" }, table, more);
 }
 // Win percentage as baseball prints it: .573, 1.000; "—" with no decisions.
 const fmtPct = v => v == null ? "—" : v >= 1 ? "1.000" : v.toFixed(3).replace(/^0/, "");
@@ -796,14 +804,23 @@ function standingsBody(st) {
     const lgEmoji = r => lg[st.teams[r.team]?.league]?.emoji;
     const kShade = shader(sh.kumite_gb, st.kumite.map(r => r.gb));
     const rShade = shader(sh.run_diff_rb, st.run_diff.map(r => r.rb));
-    body.append(h("div", { class: "st-grid" },
-      stCard("Kumite Bracket Seeding", null, stTable(st.kumite, [
+    // All Time (owner): every Lesser team, first 100 drawn; no Run Difference card (re-sort
+    // the seeding by RD instead) and no Knife Fight card (meaningless summed over seasons).
+    const kumite = stCard("Kumite Bracket Seeding", allTime ? `${st.kumite.length} teams` : null, stTable(st.kumite, [
         teamCol(st, lgEmoji), ...pctCol,
         { label: "GB", cell: r => ({ text: fmtGb(r.gb), cls: "shade", style: kShade(r.gb) }),
           sort: r => r.gb ?? 0, asc: true },
         { label: "RD", cell: r => ({ text: signed(r.rd) }), sort: r => r.rd },
         { label: "LL Rk", cell: r => ({ text: ordinal(r.ll_rank) }), sort: r => r.ll_rank, asc: true },
-      ], mine, allTime)),
+      ], mine, allTime, allTime ? 100 : null));
+    if (allTime) {
+      body.append(h("div", { class: "st-one" }, kumite));
+      if (one) { head(`${lgName(one)} Standings`); body.append(wholeLeague(one)); }
+      return note("Every Lesser League team, seeded by all-time record (W−L) with run differential " +
+        "as the tiebreak. LL Rk is the team's place in its most recent league. " +
+        "Click a column header to re-sort the whole list.");
+    }
+    body.append(h("div", { class: "st-grid" }, kumite,
       stCard("Run Difference Rankings", null, stTable(st.run_diff, [
         teamCol(st, lgEmoji),
         { label: "WD", cell: r => ({ text: signed(r.wd) }), sort: r => r.wd }, ...pctCol,
