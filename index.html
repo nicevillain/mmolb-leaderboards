@@ -816,7 +816,7 @@ function standingsBody(st) {
     if (allTime) {
       body.append(h("div", { class: "st-one" }, kumite));
       if (one) { head(`${lgName(one)} Standings`); body.append(wholeLeague(one)); }
-      return note("Every Lesser League team, seeded by all-time record (W−L) with run differential " +
+      return note(`Every Lesser League team with at least ${st.kumite_min_games ?? 0} games played, seeded by all-time record (W−L) with run differential ` +
         "as the tiebreak. LL Rk is the team's place in its most recent league. " +
         "Click a column header to re-sort the whole list.");
     }
@@ -831,14 +831,16 @@ function standingsBody(st) {
       stCard("Knife Fight Rankings", null, stTable(st.knife_fight, [
         { label: "League", l: true, cell: r => ({ cls: "l", text: lgName(r.league), title: `score ${r.total}` }) },
         { label: "Knives", l: true, cell: r => ({ cls: "l",
-            text: (r.lock ? "🔒" : "") + (r.knives ? "🔪".repeat(r.knives) : (r.lock ? "" : "—")) }) },
+            text: (r.marks || []).map(m => MARKS[m]).join("") +
+              (r.knives ? "🔪".repeat(r.knives) : (r.marks?.length ? "" : "—")) }) },
         { label: "<5 #1", cell: r => ({ text: r.under5, title: "teams within 5 games of 1st" }) },
       ], r => one && r.league === one ? "hit" : ""))));
     // A picked league's full table follows, so its race sits next to its knife fight (owner).
     if (one) { head(`${lgName(one)} Standings`); body.append(wholeLeague(one)); }
     note("Every Lesser League team, seeded by record (W−L) with run differential as the tiebreak. " +
       "LL Rk is the team's place in its own league. Knives score how close each league's 1st- and 2nd-place races are" +
-      (st.final ? "." : "; 🔒 marks a league whose 1st place is decided."));
+      (st.final ? "." : ". Beside the knives: 🔒 1st place decided, 🔒🔒 1st and 2nd both decided, " +
+        "⬆️ the leader is guaranteed a top 2 finish, ⬆️⬆️ both top 2 teams are known but not their order."));
     return one ? note(llNote) : body;
   }
 
