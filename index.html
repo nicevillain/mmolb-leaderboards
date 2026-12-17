@@ -185,8 +185,17 @@ td.pos { font-weight: 700; color: var(--fg); width: 52px; }
 footer { color: var(--muted); font-size: 12.5px; border-top: 1px solid var(--line); padding-top: 12px; }
 /* ── Standings tab ── */
 .st-grid { display: grid; gap: 14px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 400px), 1fr)); }
-/* A single table is held to the LesserStar roster's width, so its numbers stay near its names. */
+/* Standings tables are sized to their names (owner, 2026-12-17): each is as wide as its
+   longest name needs, up to 650px where tables sit side by side and 850px for a table on its
+   own, so the numbers stay near the names and a name is cut off only past the cap.
+   fitTables() measures the natural width (the .measuring rules) and sets --col. */
 .st-one { max-width: 560px; }
+.st-one.fit { max-width: none; width: min(100%, var(--col, 560px)); }
+.st-grid.fit, .divs.fit {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--col, 400px)), var(--col, 1fr))); }
+.fit.measuring, .fit.measuring > * { width: max-content !important; }
+.fit.measuring table.st { width: auto; }
+.fit.measuring table.st td.tmc { max-width: none; width: auto; }
 table.st { border-collapse: collapse; width: 100%; }
 table.st th { font: 700 12.5px/1 var(--body); color: var(--muted); text-align: right; padding: 10px;
   border-bottom: 1px solid var(--line); white-space: nowrap; }
@@ -664,7 +673,7 @@ function stTable(rows, cols, rowCls = () => "", sortable = false, limit = null) 
     onclick: () => { uncap(); fill(shown); } }, `Show all ${ranked.length} teams`) : null;
   const uncap = () => { capped = false; more?.remove(); };
   let shown = ranked;
-  const fill = list => (shown = list, body.replaceChildren(...(capped ? list.slice(0, limit) : list).map(({ r, rank }) =>
+  const fill = list => (shown = list, queueFit(), body.replaceChildren(...(capped ? list.slice(0, limit) : list).map(({ r, rank }) =>
     h("tr", { class: rowCls(r) || null },
       h("td", { class: "rk" }, r.mark ? `${MARKS[r.mark]}\u00a0${rank}` : rank),
       cols.map(c => { const v = c.cell(r);
@@ -694,6 +703,38 @@ function stTable(rows, cols, rowCls = () => "", sortable = false, limit = null) 
     h("thead", {}, h("tr", {}, h("th", { class: "l", scope: "col" }, "#"), heads)), body);
   return h("div", { style: "overflow-x:auto" }, table, more);
 }
+// Size every .fit standings group to its names (see the .fit CSS). A lone table (.st-one)
+// gets up to 850px; side-by-side tables share one width, up to 650px, and never so wide
+// that fewer than `data-per-row` (default 2) fit where the row has room for that many.
+const FIT_CAP = { one: 850, side: 650 };
+const FIT_MIN_COL = 380;
+function fitTables() {
+  for (const grp of document.querySelectorAll(".fit")) {
+    const one = grp.classList.contains("st-one");
+    grp.classList.add("measuring");
+    const items = one ? [grp] : [...grp.children];
+    const need = Math.ceil(Math.max(0, ...items.map(el => el.getBoundingClientRect().width)));
+    grp.classList.remove("measuring");
+    let cap = one ? FIT_CAP.one : FIT_CAP.side;
+    if (!one) {
+      const n = +grp.dataset.perRow || 2;
+      const gap = parseFloat(getComputedStyle(grp).columnGap) || 0;
+      const each = (grp.clientWidth - gap * (n - 1)) / n;
+      if (each >= FIT_MIN_COL) cap = Math.min(cap, Math.floor(each));
+    }
+    if (need) grp.style.setProperty("--col", Math.min(need, cap) + "px");
+  }
+}
+// One fit per frame, however many tables drew in it (each stTable fill asks for one).
+let fitQueued = false;
+function queueFit() {
+  if (fitQueued) return;
+  fitQueued = true;
+  requestAnimationFrame(() => { fitQueued = false; fitTables(); });
+}
+addEventListener("resize", queueFit);
+document.fonts?.ready.then(queueFit);
+
 // Win percentage as baseball prints it: .573, 1.000; "—" with no decisions.
 const fmtPct = v => v == null ? "—" : v >= 1 ? "1.000" : v.toFixed(3).replace(/^0/, "");
 const num = v => typeof v === "number" ? v : null;
@@ -763,7 +804,7 @@ function standingsBody(st) {
 
   if (state.board === "gl") {
     head("Greater League Standings");
-    const wrap = h("div", { class: "divs" });
+    const wrap = h("div", { class: "divs fit" });
     for (const d of st.greater) {
       wrap.append(h("section", { class: "div-block" }, h("h3", {}, d.name),
         h("div", { class: "tbl" }, stTable(d.rows, [
@@ -793,7 +834,7 @@ function standingsBody(st) {
     ], r => [elimCls(r.elim), hitCls(st, r)].join(" ").trim(), allTime);
   };
   const wholeLeague = key => st.league_tables[key]
-    ? h("div", { class: "tbl st-one" }, table(st.league_tables[key]))
+    ? h("div", { class: "tbl st-one fit" }, table(st.league_tables[key]))
     : h("div", { class: "state" }, `${lgName(key) || "This league"} has no standings for ${st.season === "all" ? "All Time" : `Season ${st.season}`}.`);
   const llNote = st.final ? "" : "🔒 place decided. ⬆️ top 2 guaranteed. " +
     "Faded: can no longer finish 1st. Faded and struck through: can no longer finish 2nd.";
@@ -814,13 +855,13 @@ function standingsBody(st) {
         { label: "LL Rk", cell: r => ({ text: ordinal(r.ll_rank) }), sort: r => r.ll_rank, asc: true },
       ], mine, allTime, allTime ? 100 : null));
     if (allTime) {
-      body.append(h("div", { class: "st-one" }, kumite));
+      body.append(h("div", { class: "st-one fit" }, kumite));
       if (one) { head(`${lgName(one)} Standings`); body.append(wholeLeague(one)); }
       return note(`Every Lesser League team with at least ${st.kumite_min_games ?? 0} games played, seeded by all-time record (W−L) with run differential ` +
         "as the tiebreak. LL Rk is the team's place in its most recent league. " +
         "Click a column header to re-sort the whole list.");
     }
-    body.append(h("div", { class: "st-grid" }, kumite,
+    body.append(h("div", { class: "st-grid fit" }, kumite,
       stCard("Run Difference Rankings", null, stTable(st.run_diff, [
         teamCol(st, lgEmoji),
         { label: "WD", cell: r => ({ text: signed(r.wd) }), sort: r => r.wd }, ...pctCol,
@@ -849,7 +890,7 @@ function standingsBody(st) {
   if (one) {
     body.append(wholeLeague(one));
   } else {
-    body.append(h("div", { class: "st-grid" },
+    body.append(h("div", { class: "st-grid fit" },
       (st.leagues || []).map(l => stCard(lgName(l.key), null, table(st.league_tables[l.key].slice(0, 10))))));
   }
   return note(llNote);
