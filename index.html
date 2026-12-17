@@ -193,6 +193,12 @@ table.st th { font: 700 12.5px/1 var(--body); color: var(--muted); text-align: r
 table.st td { padding: 6px 10px; border-bottom: 1px solid var(--row-line); text-align: right; white-space: nowrap;
   font-size: 13.5px; }
 table.st tr:last-child td { border-bottom: 0; }
+/* All Time tables re-sort on a header click (owner): the arrow marks the column and way. */
+table.st th button.sort { all: unset; cursor: pointer; }
+table.st th button.sort:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+table.st th[aria-sort] { color: var(--fg); }
+table.st th[aria-sort="descending"] button.sort::after { content: " \25BE"; }
+table.st th[aria-sort="ascending"] button.sort::after { content: " \25B4"; }
 table.st .l { text-align: left; }
 table.st td.rk { width: 1%; padding-right: 4px; }
 /* The team cell carries the team colour, as the leader rows do. */
@@ -642,29 +648,55 @@ function stTeam(st, tid) {
 
 // The race mark a row has earned, drawn before its rank (standings_web.py: `mark`).
 const MARKS = { lock: "🔒", up: "⬆️", skull: "💀" };
-// One ranked table in a card. cols: [{label, l, cell(row) -> {text, cls, style, title}}];
-// rowCls(row) adds row classes (spot / elim1 / elim2 / hit).
-function stTable(rows, cols, rowCls = () => "") {
-  const table = h("table", { class: "st" },
-    h("thead", {}, h("tr", {}, h("th", { class: "l" }, "#"),
-      cols.map(c => h("th", { class: c.l ? "l" : null }, c.label)))));
+// One ranked table in a card. cols: [{label, l, cell(row) -> {text, cls, style, title},
+// sort(row) -> value, asc}]; rowCls(row) adds row classes (spot / elim1 / elim2 / hit).
+// sortable (All Time, owner): a header with a `sort` re-orders the rows on click — first
+// click best-first (highest, or lowest where `asc`; a name A-Z), a second click reverses.
+// The "#" keeps each row's place in the file's order, so a re-sorted view never
+// renumbers the standings; rows with no value sort last either way.
+function stTable(rows, cols, rowCls = () => "", sortable = false) {
+  const ranked = rows.map((r, i) => ({ r, rank: i + 1 }));
   const body = h("tbody");
-  rows.forEach((r, i) => {
-    body.append(h("tr", { class: rowCls(r) || null },
-      h("td", { class: "rk" }, r.mark ? `${MARKS[r.mark]}\u00a0${i + 1}` : i + 1),
+  const fill = list => body.replaceChildren(...list.map(({ r, rank }) =>
+    h("tr", { class: rowCls(r) || null },
+      h("td", { class: "rk" }, r.mark ? `${MARKS[r.mark]}\u00a0${rank}` : rank),
       cols.map(c => { const v = c.cell(r);
-        return h("td", { class: v.cls || null, style: v.style || null, title: v.title || null }, v.text); })));
+        return h("td", { class: v.cls || null, style: v.style || null, title: v.title || null }, v.text); }))));
+  let by = null, desc = true;
+  const heads = cols.map(c => {
+    const th = h("th", { class: c.l ? "l" : null, scope: "col" });
+    if (!(sortable && c.sort)) { th.append(c.label); return th; }
+    th.append(h("button", { class: "sort", type: "button", onclick: () => {
+      desc = by === c ? !desc : !(c.asc || c.l);
+      by = c;
+      heads.forEach(x => x.removeAttribute("aria-sort"));
+      th.setAttribute("aria-sort", desc ? "descending" : "ascending");
+      const key = x => c.sort(x.r);
+      fill([...ranked].sort((a, b) => {
+        const va = key(a), vb = key(b);
+        if (va == null || vb == null) return va == null ? (vb == null ? a.rank - b.rank : 1) : -1;
+        const d = typeof va === "string" ? va.localeCompare(vb) : va - vb;
+        return (desc ? -d : d) || a.rank - b.rank;
+      }));
+    } }, c.label));
+    return th;
   });
-  table.append(body);
+  fill(ranked);
+  const table = h("table", { class: "st" },
+    h("thead", {}, h("tr", {}, h("th", { class: "l", scope: "col" }, "#"), heads)), body);
   return h("div", { style: "overflow-x:auto" }, table);
 }
+// Win percentage as baseball prints it: .573, 1.000; "—" with no decisions.
+const fmtPct = v => v == null ? "—" : v >= 1 ? "1.000" : v.toFixed(3).replace(/^0/, "");
+const num = v => typeof v === "number" ? v : null;
 function stCard(title, note, table) {
   return h("article", { class: "card" }, h("h3", {}, title, note ? h("small", {}, note) : null), table);
 }
 
 // The team column; prefix(row) puts the league emoji first on the cross-league cards.
 function teamCol(st, prefix = null) {
-  return { label: "Team", l: true, cell: r => { const t = stTeam(st, r.team);
+  return { label: "Team", l: true, sort: r => st.teams[r.team]?.name ?? null,
+    cell: r => { const t = stTeam(st, r.team);
     const text = [prefix?.(r), t.text].filter(Boolean).join(" ");
     return { cls: "l tmc", style: t.color ? `--tc:${t.color}` : null, title: text, text }; } };
 }
@@ -716,6 +748,10 @@ function standingsBody(st) {
   const note = text => { if (text) body.append(h("p", { class: "legend" }, text)); return body; };
   // Two-step fade: "first" = out of 1st, "second" = out of the last place that counts.
   const elimCls = e => e === "second" ? "elim2" : e === "first" ? "elim1" : "";
+  // All Time (owner): a win-percentage column after W-L, and every table sortable.
+  const allTime = st.season === "all";
+  const wl = { label: "W-L", cell: r => ({ text: `${r.w}-${r.l}` }), sort: r => r.w - r.l };
+  const pctCol = allTime ? [{ label: "Win %", cell: r => ({ text: fmtPct(r.pct) }), sort: r => r.pct }] : [];
 
   if (state.board === "gl") {
     head("Greater League Standings");
@@ -724,11 +760,11 @@ function standingsBody(st) {
       wrap.append(h("section", { class: "div-block" }, h("h3", {}, d.name),
         h("div", { class: "tbl" }, stTable(d.rows, [
           teamCol(st),
-          { label: "W-L", cell: r => ({ text: `${r.w}-${r.l}` }) },
-          { label: "Div GB", cell: r => ({ text: fmtGlGb(r.div_gb) }) },
-          { label: "WC GB", cell: r => ({ text: fmtGlGb(r.wc_gb) }) },
-          { label: "RD", cell: r => ({ text: signed(r.rd) }) },
-        ], r => [r.spot ? "spot" : "", elimCls(r.elim), hitCls(st, r)].join(" ").trim()))));
+          wl, ...pctCol,
+          { label: "Div GB", cell: r => ({ text: fmtGlGb(r.div_gb) }), sort: r => num(r.div_gb), asc: true },
+          { label: "WC GB", cell: r => ({ text: fmtGlGb(r.wc_gb) }), sort: r => num(r.wc_gb), asc: true },
+          { label: "RD", cell: r => ({ text: signed(r.rd) }), sort: r => r.rd },
+        ], r => [r.spot ? "spot" : "", elimCls(r.elim), hitCls(st, r)].join(" ").trim(), allTime))));
     }
     body.append(wrap);
     return note(st.final ? "" : "🔒 division won. ⬆️ playoff spot clinched. " +
@@ -742,10 +778,11 @@ function standingsBody(st) {
     const gShade = shader(sh.league_gb, rows.map(r => r.gb));
     return stTable(rows, [
       teamCol(st),
-      { label: "W-L", cell: r => ({ text: `${r.w}-${r.l}` }) },
-      { label: "RD", cell: r => ({ text: signed(r.rd) }) },
-      { label: "GB", cell: r => ({ text: fmtGb(r.gb), cls: "shade", style: gShade(r.gb) }) },
-    ], r => [elimCls(r.elim), hitCls(st, r)].join(" ").trim());
+      wl, ...pctCol,
+      { label: "RD", cell: r => ({ text: signed(r.rd) }), sort: r => r.rd },
+      { label: "GB", cell: r => ({ text: fmtGb(r.gb), cls: "shade", style: gShade(r.gb) }),
+        sort: r => r.gb ?? 0, asc: true },
+    ], r => [elimCls(r.elim), hitCls(st, r)].join(" ").trim(), allTime);
   };
   const wholeLeague = key => st.league_tables[key]
     ? h("div", { class: "tbl st-one" }, table(st.league_tables[key]))
@@ -761,17 +798,19 @@ function standingsBody(st) {
     const rShade = shader(sh.run_diff_rb, st.run_diff.map(r => r.rb));
     body.append(h("div", { class: "st-grid" },
       stCard("Kumite Bracket Seeding", null, stTable(st.kumite, [
-        teamCol(st, lgEmoji),
-        { label: "GB", cell: r => ({ text: fmtGb(r.gb), cls: "shade", style: kShade(r.gb) }) },
-        { label: "RD", cell: r => ({ text: signed(r.rd) }) },
-        { label: "LL Rk", cell: r => ({ text: ordinal(r.ll_rank) }) },
-      ], mine)),
+        teamCol(st, lgEmoji), ...pctCol,
+        { label: "GB", cell: r => ({ text: fmtGb(r.gb), cls: "shade", style: kShade(r.gb) }),
+          sort: r => r.gb ?? 0, asc: true },
+        { label: "RD", cell: r => ({ text: signed(r.rd) }), sort: r => r.rd },
+        { label: "LL Rk", cell: r => ({ text: ordinal(r.ll_rank) }), sort: r => r.ll_rank, asc: true },
+      ], mine, allTime)),
       stCard("Run Difference Rankings", null, stTable(st.run_diff, [
         teamCol(st, lgEmoji),
-        { label: "WD", cell: r => ({ text: signed(r.wd) }) },
-        { label: "RD", cell: r => ({ text: signed(r.rd) }) },
-        { label: "RB", cell: r => ({ text: r.rb == null ? "—" : r.rb, cls: "shade", style: rShade(r.rb) }) },
-      ], mine)),
+        { label: "WD", cell: r => ({ text: signed(r.wd) }), sort: r => r.wd }, ...pctCol,
+        { label: "RD", cell: r => ({ text: signed(r.rd) }), sort: r => r.rd },
+        { label: "RB", cell: r => ({ text: r.rb == null ? "—" : r.rb, cls: "shade", style: rShade(r.rb) }),
+          sort: r => r.rb ?? 0, asc: true },
+      ], mine, allTime)),
       stCard("Knife Fight Rankings", null, stTable(st.knife_fight, [
         { label: "League", l: true, cell: r => ({ cls: "l", text: lgName(r.league), title: `score ${r.total}` }) },
         { label: "Knives", l: true, cell: r => ({ cls: "l",
