@@ -50,9 +50,12 @@ header.top { display: flex; flex-wrap: wrap; align-items: baseline; justify-cont
 h1 { font: 700 22px/1.2 var(--body); margin: 0; letter-spacing: -.01em; }
 .meta { color: var(--muted); font-size: 13px; display: flex; flex-wrap: wrap; gap: 4px 14px; }
 .meta b { color: var(--fg); font-weight: 600; }
+.meta .season { display: inline-flex; align-items: center; gap: 4px; }
+.meta select { font-weight: 600; padding: 3px 28px 3px 8px; background-position: right 9px center; }
 
-/* The tab rail opens with the room picker (owner): Greater | Lesser, and the league
-   dropdown while Lesser is on, then the tabs. On a phone the picker takes its own line above. */
+/* The tab rail opens with the Greater | Lesser switch (owner), then the tabs; the Lesser
+   League dropdown sits at the RIGHT end while Lesser is on (owner, 2026-12-22). On a phone
+   the switch and dropdown share a line above the tabs. */
 .rail { display: flex; align-items: flex-end; justify-content: flex-start; gap: 8px 16px;
   border-bottom: 1px solid var(--line); margin-top: -6px; }
 nav.tabs { display: flex; gap: 2px; overflow-x: auto; scrollbar-width: none; min-width: 0; }
@@ -63,10 +66,12 @@ nav.tabs { display: flex; gap: 2px; overflow-x: auto; scrollbar-width: none; min
 .seg button + button { border-left: 1px solid var(--line); }
 .seg button:hover { color: var(--fg); }
 .seg button[aria-pressed="true"] { color: var(--fg); background: var(--surface-2); box-shadow: inset 0 -2px 0 var(--accent); }
+#league-pick { margin-left: auto; align-self: center; flex: none; }
+#league-pick:empty { display: none; }
 @media (max-width: 720px) {
   .rail { flex-wrap: wrap; }
-  .picker { order: -1; width: 100%; padding-bottom: 4px; }
-  .picker select { flex: 1; }
+  .picker, #league-pick { order: -1; padding-bottom: 4px; }
+  nav.tabs { flex-basis: 100%; }
 }
 .tab { font: 600 14px/1 var(--body); background: transparent; color: var(--muted);
   border: 0; border-bottom: 2px solid transparent; margin-bottom: -1px;
@@ -92,6 +97,9 @@ input[type="search"] { width: 210px; max-width: 100%; }
 #team-pick { width: 230px; max-width: 100%; text-overflow: ellipsis; }
 input::placeholder { color: var(--muted); }
 .spacer { flex: 1 1 0; }
+/* The two highlight controls travel as ONE unit (owner): they wrap together, never apart. */
+.hl { display: flex; gap: 10px; align-items: center; flex-wrap: nowrap; min-width: 0; max-width: 100%; margin-left: auto; }
+.hl > * { min-width: 0; flex: 0 1 auto; }
 
 .notice { background: var(--surface); border: 1px solid var(--line); border-left: 3px solid var(--accent);
   padding: 9px 12px; border-radius: 8px; font-size: 13px; color: var(--muted); }
@@ -254,6 +262,7 @@ td.shade { color: #fff; font-weight: 600; }
       <button class="tab" role="tab" id="tab-standings" data-tab="standings" aria-selected="false" hidden>Standings</button>
       <button class="tab" role="tab" id="tab-superstar" data-tab="superstar" aria-selected="false">SuperStars</button>
     </nav>
+    <div id="league-pick"></div>
   </div>
 
   <main id="view"><div class="state">Loading leaderboards…</div></main>
@@ -381,7 +390,7 @@ function searchBox() {
   const search = h("input", { type: "search", id: "player-search", placeholder: "Highlight a player or team",
     value: state.query, "aria-label": "Highlight a player or team" });
   search.addEventListener("input", () => { state.query = search.value; renderGridOnly(); });
-  return [pick, search];
+  return [h("div", { class: "hl" }, pick, search)];
 }
 
 function playerCard(card, minVal, kind, qualText) {
@@ -455,7 +464,10 @@ function renderLeaders(view) {
       onclick: () => { state.section = s.key; store.set("section", s.key); render(); },
     }, s.title)));
 
-  const controls = h("div", { class: "controls" }, chips, h("span", { class: "spacer" }));
+  // The section chips get their own row (owner, 2026-12-22): sharing it with the Min
+  // control and the highlight pair split the pair across lines on ordinary widths.
+  view.append(h("div", { class: "controls" }, chips));
+  const controls = h("div", { class: "controls" });
   if (kind) {
     const sel = h("select", { id: "min-select", "aria-label": `Minimum ${unit}` },
       minOptions(kind).map(v => h("option", { value: v, selected: v === state.min },
@@ -599,7 +611,8 @@ function renderRail() {
     t.setAttribute("aria-selected", String(t.dataset.tab === state.tab));
     if (t.dataset.tab === "standings") t.hidden = !hasStandings();
   });
-  const picker = $("#picker");
+  const picker = $("#picker"), leaguePick = $("#league-pick");
+  leaguePick.replaceChildren();
   // Before the Lesser Leagues' first game of a season the index carries the GL board only.
   if (!state.index.boards.some(b => b.kind !== "gl")) { picker.replaceChildren(); return; }
   const seg = h("div", { class: "seg", role: "group", "aria-label": "League" },
@@ -612,7 +625,7 @@ function renderRail() {
         h("option", { value: b.key, selected: b.key === state.board },
           [b.emoji, b.name].filter(Boolean).join(" "))));
     sel.addEventListener("change", () => setBoard(sel.value));
-    picker.append(sel);
+    leaguePick.append(sel);
   }
 }
 
@@ -649,8 +662,23 @@ async function setBoard(key, push = true) {
 }
 
 // ── shell ──
+// The header line: "Season N · Days a-b   Updated …". On Standings the season label IS the
+// season picker (owner, 2026-12-22); the day range describes the current season only, so it
+// shows only while that season is picked.
+function renderMeta() {
+  const idx = state.index;
+  const onSt = state.tab === "standings" && hasStandings();
+  if (onSt) state.stSeason ??= idx.season;
+  const season = onSt ? state.stSeason : idx.season;
+  $("#meta").replaceChildren(
+    h("span", { class: "season" }, onSt ? seasonPicker() : h("b", {}, `Season ${idx.season}`),
+      season === idx.season ? ` · ${idx.days}` : null),
+    h("span", { title: new Date(idx.generated_at).toLocaleString() }, "Updated " + ago(idx.generated_at)));
+}
+
 function render() {
   renderRail();
+  renderMeta();
   const view = $("#view");
   const scroll = window.scrollY;
   view.replaceChildren();
@@ -813,7 +841,7 @@ function seasonPicker() {
   const seasons = state.index.standings.seasons;
   const sel = h("select", { id: "season-select", "aria-label": "Season" },
     seasons.map(n => h("option", { value: n, selected: n === state.stSeason },
-      n === "all" ? "All Time" : n === state.index.season ? `Season ${n} (current)` : `Season ${n}`)));
+      n === "all" ? "All Time" : `Season ${n}`)));
   // "all" is All Time (standings_web.py: every season summed per team).
   sel.addEventListener("change", () => { state.stSeason = sel.value === "all" ? "all" : +sel.value; render(); });
   return h("label", { class: "field", for: "season-select" }, sel);
@@ -838,7 +866,8 @@ async function renderStandings(view) {
         onclick: () => { state.stSection = key; store.set("st_section", key); render(); },
       }, title))));
   }
-  controls.append(h("span", { class: "spacer" }), ...searchBox(), seasonPicker());
+  // The season picker lives in the header, in place of the "Season N" label (owner).
+  controls.append(h("span", { class: "spacer" }), ...searchBox());
   view.append(controls);
   view.append(standingsBody(st));
 }
@@ -963,10 +992,7 @@ async function load() {
     const index = await res.json();
     if (index.schema !== 2) throw new Error(`unexpected data version ${index.schema}`);
     state.index = index;
-    const meta = $("#meta");
-    meta.replaceChildren(
-      h("span", {}, h("b", {}, `Season ${index.season}`), ` · ${index.days}`),
-      h("span", { title: new Date(index.generated_at).toLocaleString() }, "Updated " + ago(index.generated_at)));
+    renderMeta();
     const known = key => index.boards.some(b => b.key === key);
     // Section picks are per tab, not per board: a key the board lacks falls back to its first.
     state.section = store.get("section") || state.section;
