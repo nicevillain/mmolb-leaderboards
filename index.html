@@ -127,8 +127,10 @@ ol.rows { list-style: none; margin: 0; padding: 0; flex: 1; }
 .row.feat .dt { color: var(--muted); font-size: 12px; }
 .row.feat .dt b { color: var(--accent); font-weight: 600; }
 ol.rows.log { max-height: 520px; overflow-y: auto; }
-/* A highlighted team's own row under a card's footer, when the list misses it. */
+/* A highlighted team's own row above a card's footer, when the list misses it; its rank
+   column widens to fit a three-digit rank. */
 ol.rows.own { flex: 0 0 auto; border-top: 1px solid var(--line); }
+ol.rows.own .row { grid-template-columns: auto minmax(0, 1fr) auto; }
 /* Team colour is the emphasis: a wash of it fills the row, a solid bar edges it. Mixed in
    oklab, which keeps the colour's saturation where an sRGB mix toward black greys it out. */
 .row, .slot { background: color-mix(in oklab, var(--tc, var(--surface)) 36%, var(--surface));
@@ -572,7 +574,7 @@ function teamRow(tid, rank, val, fmt) {
 }
 
 // The team picked in the highlight box, when a card's list misses it: its own row and rank
-// from the card's ranked field (`pool`, leaderboard_web._team_card), under the footer
+// from the card's ranked field (`pool`, leaderboard_web._team_card), above the footer
 // (owner, 2026-12-22). A team below the Min GP bar is in no field and gets no row.
 function ownTeamRow(card, tb) {
   if (!state.team || !card.pool || card.top.some(r => r[0] === state.team)) return null;
@@ -588,7 +590,7 @@ function teamsGrid(sec) {
     const list = h("ol", { class: "rows" });
     card.top.forEach((r, i) => list.append(teamRow(r[0], i + 1, r[1], card.fmt)));
     grid.append(h("article", { class: "card" }, h("h3", {}, card.label), list,
-      summaryFoot(card, tb.min), ownTeamRow(card, tb)));
+      ownTeamRow(card, tb), summaryFoot(card, tb.min)));
   }
   return grid;
 }
