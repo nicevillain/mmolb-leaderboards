@@ -288,7 +288,7 @@ const h = (tag, attrs = {}, ...kids) => {
 
 // `data` is the board on screen; `boards` caches each board file once fetched.
 const state = { index: null, boards: {}, data: null, board: "gl", llBoard: "ll", pending: null,
-  tab: "leaders", section: "batting", teamSection: null, min: null, query: "", team: "", alts: {},
+  tab: "leaders", section: "batting", teamSection: null, min: null, query: "", team: "", glTeam: "", alts: {},
   standings: {}, stSeason: null, stSection: "lesser" };
 const TABS = ["leaders", "teams", "standings", "superstar"];
 const store = {
@@ -341,7 +341,15 @@ function teamName(tid, text) {
 // "Greater Batting Leaders", "Lesser Batting Leaders", "🔮 Psychic Batting Leaders".
 function boardTitle(title) {
   const b = state.data.board;
+  if (state.tab === "leaders" && glTeam()) return `${teamLabel(glTeam()).text} ${title}`;
   return [b.emoji, b.short, title].filter(Boolean).join(" ");
+}
+
+// The Greater board's team picker (owner, 2026-12-22): on Players it narrows every card to
+// the one GL team, from each card's full field (`pool`, leaderboard_web.py) and the team's own
+// Feats cards (`team_feats`); on the other tabs it highlights that team. "" = all teams.
+function glTeam() {
+  return state.board === "gl" && state.glTeam && state.data?.team_feats?.[state.glTeam] ? state.glTeam : "";
 }
 
 function ago(iso) {
@@ -368,6 +376,12 @@ function minOptions(kind) {
 
 function cardRows(card, minVal, kind) {
   const q = defaultMin(kind);
+  const tid = glTeam();
+  if (tid) {
+    // One team: every player of theirs on the card's full field, cut at the Min control.
+    const rows = (card.pool || card.top).filter(r => state.data.players[r[0]][2] === tid);
+    return card.qual && minVal != null ? rows.filter(r => r[2] >= minVal) : rows;
+  }
   // At the published bar, show exactly the published list.
   if (!card.qual || minVal == null || minVal === q || !card.pool) return card.top;
   return card.pool.filter(r => r[2] >= minVal).slice(0, Math.max(card.top.length, 10));
@@ -376,6 +390,7 @@ function cardRows(card, minVal, kind) {
 // ── highlight, shared by every tab: a picked team, or rows matching the typed text ──
 function isHit(tid, ...texts) {
   if (state.team && tid === state.team) return true;
+  if (state.tab !== "leaders" && glTeam() && tid === glTeam()) return true;
   const query = state.query.trim().toLowerCase();
   return !!query && texts.some(t => t && t.toLowerCase().includes(query));
 }
@@ -406,7 +421,8 @@ function playerCard(card, minVal, kind, qualText) {
         playerName(p[0], p[1]), team.text ? h("span", { class: "tm" }, team.text) : null),
       h("span", { class: "val" }, fmtVal(r[1], card.fmt))));
   });
-  if (!rows.length) list.append(h("li", { class: "empty" }, "No player meets this minimum yet."));
+  if (!rows.length) list.append(h("li", { class: "empty" },
+    glTeam() && !(card.qual && minVal != null) ? "No player on this team yet." : "No player meets this minimum yet."));
   return h("article", { class: "card" },
     h("h3", {}, card.label, card.note ? h("small", {}, card.note) : null),
     list,
@@ -448,12 +464,17 @@ function featCard(card) {
       h("span", { class: "val" }, val)));
   });
   if (!card.top.length) list.append(h("li", { class: "empty" }, "None yet this season."));
+  // A card's own note (only Maddux and Immaculate Innings have one), and a log's count (owner).
   const sub = [card.note, card.form === "log" && card.top.length ? `${card.top.length} this season` : null]
     .filter(Boolean).join(" · ");
   const foot = card.more ? h("div", { class: "foot" }, h("span", {}, `+${card.more} more tied`), h("b", {}, "")) : null;
   return h("article", { class: "card" }, h("h3", {}, card.label, sub ? h("small", {}, sub) : null), list, foot);
 }
 function anyCard(c, minVal, kind, qualText) { return c.form ? featCard(c) : playerCard(c, minVal, kind, qualText); }
+// A section's cards; Feats under the Greater team picker are that team's own cards.
+function sectionCards(sec) {
+  return sec.key === "feats" && glTeam() ? state.data.team_feats[glTeam()] : sec.cards;
+}
 
 function summaryFoot(card, qualText) {
   if (card.avg == null && card.sd == null) return null;
@@ -495,7 +516,7 @@ function renderLeaders(view) {
   view.append(h("div", { class: "section-head" }, h("h2", {}, boardTitle(sec.title)),
     h("span", { class: "min" }, `${state.data.days} · ${sec.min}`)));
   const grid = h("div", { class: "grid", id: "card-grid" });
-  sec.cards.forEach(c => grid.append(anyCard(c, state.min, kind, sec.min)));
+  sectionCards(sec).forEach(c => grid.append(anyCard(c, state.min, kind, sec.min)));
   view.append(grid);
 }
 
@@ -505,7 +526,7 @@ function renderGridOnly() {
     const grid = $("#card-grid");
     if (!grid) return;
     const sec = currentSection(), kind = qualKind(sec);
-    grid.replaceChildren(...sec.cards.map(c => anyCard(c, state.min, kind, sec.min)));
+    grid.replaceChildren(...sectionCards(sec).map(c => anyCard(c, state.min, kind, sec.min)));
   } else if (state.tab === "teams") {
     $("#card-grid")?.replaceWith(teamsGrid(currentTeamSection()));
   } else if (state.tab === "standings") {
@@ -623,6 +644,16 @@ function renderRail() {
   });
   const picker = $("#picker"), leaguePick = $("#league-pick");
   leaguePick.replaceChildren();
+  // Greater: the Lesser League picker's spot holds the team picker (owner, 2026-12-22); see glTeam().
+  if (room === "Greater" && state.data?.team_feats) {
+    const tids = Object.keys(state.data.team_feats)
+      .sort((a, b) => state.data.teams[a].name.localeCompare(state.data.teams[b].name));
+    const sel = h("select", { "aria-label": "Greater League team" },
+      h("option", { value: "" }, "All Greater teams"),
+      tids.map(tid => h("option", { value: tid, selected: tid === glTeam() }, teamLabel(tid, true).text)));
+    sel.addEventListener("change", () => { state.glTeam = sel.value; store.set("gl_team", sel.value); render(); });
+    leaguePick.append(sel);
+  }
   // Before the Lesser Leagues' first game of a season the index carries the GL board only.
   if (!state.index.boards.some(b => b.kind !== "gl")) { picker.replaceChildren(); return; }
   const seg = h("div", { class: "seg", role: "group", "aria-label": "League" },
@@ -1008,6 +1039,7 @@ async function load() {
     state.section = store.get("section") || state.section;
     if (["lesser", "kumite"].includes(store.get("st_section"))) state.stSection = store.get("st_section");
     state.teamSection = store.get("team_section");
+    state.glTeam = store.get("gl_team") || "";   // glTeam() ignores a team no longer on the board
     const savedLl = store.get("ll_board");
     if (known(savedLl)) state.llBoard = savedLl;
     // A link names the board and tab ("#ll-psychic/teams"); a bare tab ("#teams") is a
