@@ -127,6 +127,8 @@ ol.rows { list-style: none; margin: 0; padding: 0; flex: 1; }
 .row.feat .dt { color: var(--muted); font-size: 12px; }
 .row.feat .dt b { color: var(--accent); font-weight: 600; }
 ol.rows.log { max-height: 520px; overflow-y: auto; }
+/* A highlighted team's own row under a card's footer, when the list misses it. */
+ol.rows.own { flex: 0 0 auto; border-top: 1px solid var(--line); }
 /* Team colour is the emphasis: a wash of it fills the row, a solid bar edges it. Mixed in
    oklab, which keeps the colour's saturation where an sRGB mix toward black greys it out. */
 .row, .slot { background: color-mix(in oklab, var(--tc, var(--surface)) 36%, var(--surface));
@@ -468,7 +470,7 @@ function featCard(card) {
       h("span", { class: "val" }, val)));
   });
   if (!card.top.length) list.append(h("li", { class: "empty" }, "None yet this season."));
-  // A card's own note (only Maddux and Immaculate Innings have one), and a log's count (owner).
+  // A card's own note (only Maddux, Immaculate Innings and Golden Sombreros have one), and a log's count (owner).
   const sub = [card.note, card.form === "log" && card.top.length ? `${card.top.length} this season` : null]
     .filter(Boolean).join(" · ");
   const foot = card.more ? h("div", { class: "foot" }, h("span", {}, `+${card.more} more tied`), h("b", {}, "")) : null;
@@ -561,19 +563,32 @@ function renderTeams(view) {
   view.append(teamsGrid(sec));
 }
 
+function teamRow(tid, rank, val, fmt) {
+  const team = teamLabel(tid);
+  return h("li", { class: "row" + (isHit(tid, team.text) ? " hit" : ""), style: team.color ? `--tc:${team.color}` : null },
+    h("span", { class: "rk" }, rank),
+    h("span", { class: "who team-only", title: team.text }, teamName(tid, team.text)),
+    h("span", { class: "val" }, fmtVal(val, fmt)));
+}
+
+// The team picked in the highlight box, when a card's list misses it: its own row and rank
+// from the card's ranked field (`pool`, leaderboard_web._team_card), under the footer
+// (owner, 2026-12-22). A team below the Min GP bar is in no field and gets no row.
+function ownTeamRow(card, tb) {
+  if (!state.team || !card.pool || card.top.some(r => r[0] === state.team)) return null;
+  const i = card.pool.findIndex(r => tb.ids[r[0]] === state.team);
+  if (i < 0) return null;
+  return h("ol", { class: "rows own" }, teamRow(state.team, i + 1, card.pool[i][1], card.fmt));
+}
+
 function teamsGrid(sec) {
   const tb = state.data.teams_board;
   const grid = h("div", { class: "grid", id: "card-grid" });
   for (const card of sec.cards) {
     const list = h("ol", { class: "rows" });
-    card.top.forEach((r, i) => {
-      const team = teamLabel(r[0]);
-      list.append(h("li", { class: "row" + (isHit(r[0], team.text) ? " hit" : ""), style: team.color ? `--tc:${team.color}` : null },
-        h("span", { class: "rk" }, i + 1),
-        h("span", { class: "who team-only", title: team.text }, teamName(r[0], team.text)),
-        h("span", { class: "val" }, fmtVal(r[1], card.fmt))));
-    });
-    grid.append(h("article", { class: "card" }, h("h3", {}, card.label), list, summaryFoot(card, tb.min)));
+    card.top.forEach((r, i) => list.append(teamRow(r[0], i + 1, r[1], card.fmt)));
+    grid.append(h("article", { class: "card" }, h("h3", {}, card.label), list,
+      summaryFoot(card, tb.min), ownTeamRow(card, tb)));
   }
   return grid;
 }
