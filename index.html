@@ -105,6 +105,14 @@ input::placeholder { color: var(--muted); }
 .hl { display: flex; gap: 10px; align-items: center; flex-wrap: nowrap; min-width: 0; max-width: 100%; margin-left: auto; }
 .hl > * { min-width: 0; flex: 0 1 auto; }
 
+/* Card footnotes: a superscript in the card title, the definitions under the grid. */
+sup.fnref { font-size: 10px; line-height: 0; margin-left: 2px; }
+sup.fnref a, .fnotes a.fnback { color: var(--accent); text-decoration: none; }
+sup.fnref a:hover, .fnotes a.fnback:hover { text-decoration: underline; }
+.fnotes { margin: 4px 0 0; padding-left: 22px; color: var(--muted); font-size: 13px; line-height: 1.5; }
+.fnotes li { padding: 2px 4px; border-radius: 6px; scroll-margin: 80px; }
+.fnotes li:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+.fnotes b { color: var(--fg); font-weight: 600; }
 .notice { background: var(--surface); border: 1px solid var(--line); border-left: 3px solid var(--accent);
   padding: 9px 12px; border-radius: 8px; font-size: 13px; color: var(--muted); }
 
@@ -416,6 +424,29 @@ function searchBox() {
   return [h("div", { class: "hl" }, pick, search)];
 }
 
+// Card footnotes (owner, 2026-12-23): a card's `fn` gets a superscript number in its title
+// that scrolls to the numbered definition under the section's grid, and back. Scrolls in
+// place: the URL hash names the board and tab, so these links must not change it.
+function sectionFootnotes(cards) { return cards.filter(c => c.fn); }
+function jump(id) {
+  return e => { e.preventDefault(); const t = document.getElementById(id);
+    if (t) { t.scrollIntoView({ behavior: "smooth", block: "center" }); t.focus({ preventScroll: true }); } };
+}
+function fnMark(card) {
+  const n = (state.fns || []).indexOf(card) + 1;
+  if (!n) return null;
+  return h("sup", { class: "fnref" }, h("a", { href: `#fn-${n}`, id: `fnref-${n}`, tabindex: "-1",
+    "aria-label": `Footnote ${n}`, onclick: jump(`fn-${n}`) }, String(n)));
+}
+function footnoteList() {
+  const fns = state.fns || [];
+  if (!fns.length) return h("ol", { class: "fnotes", id: "fnotes", hidden: true });
+  return h("ol", { class: "fnotes", id: "fnotes" }, fns.map((c, i) =>
+    h("li", { id: `fn-${i + 1}`, tabindex: "-1" }, h("b", {}, c.label), " — ", c.fn, " ",
+      h("a", { href: `#fnref-${i + 1}`, class: "fnback", "aria-label": "Back to the card",
+        onclick: jump(`fnref-${i + 1}`) }, "↩"))));
+}
+
 function playerCard(card, minVal, kind, qualText) {
   const rows = cardRows(card, minVal, kind);
   const list = h("ol", { class: "rows" });
@@ -432,7 +463,7 @@ function playerCard(card, minVal, kind, qualText) {
   if (!rows.length) list.append(h("li", { class: "empty" },
     glTeam() && !(card.qual && minVal != null) ? "No player on this team yet." : "No player meets this minimum yet."));
   return h("article", { class: "card" },
-    h("h3", {}, card.label, card.note ? h("small", {}, card.note) : null),
+    h("h3", {}, card.label, fnMark(card), card.note ? h("small", {}, card.note) : null),
     list,
     summaryFoot(card, qualText));
 }
@@ -472,8 +503,10 @@ function featCard(card) {
       h("span", { class: "val" }, val)));
   });
   if (!card.top.length) list.append(h("li", { class: "empty" }, "None yet this season."));
-  // A card's own note (only Maddux, Immaculate Innings and Golden Sombreros have one), and a log's count (owner).
-  const sub = [card.note, card.form === "log" && card.top.length ? `${card.top.length} this season` : null]
+  // A card's own note, and how many times this season: a log counts its rows; a tallied
+  // count card (`feats.TALLIED`) carries its `total` (owner).
+  const n = card.total != null ? card.total : card.form === "log" ? card.top.length : 0;
+  const sub = [card.note, n ? `${n.toLocaleString()} this season` : null]
     .filter(Boolean).join(" · ");
   const foot = card.more ? h("div", { class: "foot" }, h("span", {}, `+${card.more} more tied`), h("b", {}, "")) : null;
   return h("article", { class: "card" }, h("h3", {}, card.label, sub ? h("small", {}, sub) : null), list, foot);
@@ -524,8 +557,9 @@ function renderLeaders(view) {
   view.append(h("div", { class: "section-head" }, h("h2", {}, boardTitle(sec.title)),
     h("span", { class: "min" }, `${state.data.days} · ${sec.min}`)));
   const grid = h("div", { class: "grid", id: "card-grid" });
+  state.fns = sectionFootnotes(sectionCards(sec));
   sectionCards(sec).forEach(c => grid.append(anyCard(c, state.min, kind, sec.min)));
-  view.append(grid);
+  view.append(grid, footnoteList());
 }
 
 // Redraws only the boards under the search box, so typing keeps the input's focus.
@@ -534,7 +568,9 @@ function renderGridOnly() {
     const grid = $("#card-grid");
     if (!grid) return;
     const sec = currentSection(), kind = qualKind(sec);
+    state.fns = sectionFootnotes(sectionCards(sec));
     grid.replaceChildren(...sectionCards(sec).map(c => anyCard(c, state.min, kind, sec.min)));
+    $("#fnotes")?.replaceWith(footnoteList());
   } else if (state.tab === "teams") {
     $("#card-grid")?.replaceWith(teamsGrid(currentTeamSection()));
   } else if (state.tab === "standings") {
