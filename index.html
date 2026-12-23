@@ -413,9 +413,19 @@ function playerCard(card, minVal, kind, qualText) {
     summaryFoot(card, qualText));
 }
 
-// One Feats card (feats.py): row = [player, value, day, opponent team, streak end, active].
+// One Feats card (feats.py): row = [player, value, day, opponent team, streak end, active, game, event].
 // log = every occurrence, newest first (value column: the day); rank = top single games;
 // count = most times done (latest day under the name); streak = best run per player.
+// A feat's day, linked to the MMOLB game (row r[6]); a single-moment feat also carries the
+// event index (r[7]). The watch page scrolls so the target sits low, so the link aims
+// WATCH_LEAD events past it to bring the moment itself into view (owner, 2026-12-22).
+const WATCH_LEAD = 2;
+function gameLink(r, text) {
+  if (!r[6]) return text;
+  const q = r[7] != null ? `?event=${r[7] + WATCH_LEAD}` : "";
+  return h("a", { class: "nm", href: `https://mmolb.com/watch/${r[6]}${q}`, target: "_blank", rel: "noopener",
+    title: r[7] != null ? "Watch the moment" : "Watch the game" }, text);
+}
 function featCard(card) {
   const list = h("ol", { class: "rows" + (card.form === "log" ? " log" : "") });
   card.top.forEach((r, i) => {
@@ -423,12 +433,12 @@ function featCard(card) {
     const team = teamLabel(p[2]);
     const opp = r[3] ? teamLabel(r[3]).text : "";
     let detail, val;
-    if (card.form === "log") { val = `Day ${r[2]}`; detail = opp ? `vs ${opp}` : ""; }
+    if (card.form === "log") { val = gameLink(r, `Day ${r[2]}`); detail = opp ? `vs ${opp}` : ""; }
     else if (card.form === "streak") {
       val = r[1];
       detail = [r[2] === r[4] ? `Day ${r[2]}` : `Days ${r[2]}–${r[4]}`, r[5] ? h("b", {}, " · active") : null];
-    } else if (card.count) { val = r[1]; detail = `latest Day ${r[2]}`; }
-    else { val = r[1]; detail = `Day ${r[2]}` + (opp ? ` vs ${opp}` : ""); }
+    } else if (card.count) { val = r[1]; detail = ["latest ", gameLink(r, `Day ${r[2]}`)]; }
+    else { val = r[1]; detail = [gameLink(r, `Day ${r[2]}`), opp ? ` vs ${opp}` : ""]; }
     const hit = isHit(p[2], p[1], team.text);
     list.append(h("li", { class: "row feat" + (hit ? " hit" : ""), style: team.color ? `--tc:${team.color}` : null },
       h("span", { class: "rk" }, i + 1),
