@@ -71,6 +71,10 @@ nav.tabs { display: flex; gap: 2px; overflow-x: auto; scrollbar-width: none; min
 @media (max-width: 720px) {
   .rail { flex-wrap: wrap; }
   .picker, #league-pick { order: -1; padding-bottom: 4px; }
+  /* A select is as wide as its longest option (a GL team name), which pushed it onto its own
+     line; here it takes only the room beside the switch and truncates (owner, 2026-12-22). */
+  #league-pick { flex: 1 1 0; min-width: 0; display: flex; justify-content: flex-end; }
+  #league-pick select { width: 100%; max-width: 280px; min-width: 0; text-overflow: ellipsis; }
   nav.tabs { flex-basis: 100%; }
 }
 .tab { font: 600 14px/1 var(--body); background: transparent; color: var(--muted);
