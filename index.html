@@ -45,19 +45,19 @@ body {
 #view { display: grid; gap: 14px; min-width: 0; }
 #view > .grid + .section-head { margin-top: 18px; }
 
-header.top { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between;
-  gap: 6px 24px; padding-top: 22px; }
-h1 { font: 700 22px/1.2 var(--body); margin: 0; letter-spacing: -.01em; }
-.meta { color: var(--muted); font-size: 13px; display: flex; flex-wrap: wrap; gap: 4px 14px; }
+/* No page title (owner, 2026-12-24): the season, days and update time close the tab rail. */
+.meta { color: var(--muted); font-size: 13px; display: flex; flex-wrap: wrap; gap: 4px 14px;
+  margin-left: auto; align-self: center; flex: none; justify-content: flex-end; }
 .meta b { color: var(--fg); font-weight: 600; }
 .meta .season { display: inline-flex; align-items: center; gap: 4px; }
 .meta select { font-weight: 600; padding: 3px 28px 3px 8px; background-position: right 9px center; }
 
-/* The tab rail opens with the Greater | Lesser switch (owner), then the tabs; the Lesser
-   League dropdown sits at the RIGHT end while Lesser is on (owner, 2026-12-22). On a phone
-   the switch and dropdown share a line above the tabs. */
+/* The tab rail opens with the Greater | Lesser switch (owner), then the tabs, then the meta
+   line at the right end. The room dropdown (Lesser League, or the Greater team) sits beside
+   the highlight picker in each tab's controls (owner, 2026-12-24). On a phone the switch and
+   the meta line share a line above the tabs. */
 .rail { display: flex; align-items: flex-end; justify-content: flex-start; gap: 8px 16px;
-  border-bottom: 1px solid var(--line); margin-top: -6px; }
+  border-bottom: 1px solid var(--line); padding-top: 18px; }
 nav.tabs { display: flex; gap: 2px; overflow-x: auto; scrollbar-width: none; min-width: 0; }
 .picker { display: flex; align-items: center; gap: 8px; align-self: center; flex: none; }
 .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
@@ -66,15 +66,10 @@ nav.tabs { display: flex; gap: 2px; overflow-x: auto; scrollbar-width: none; min
 .seg button + button { border-left: 1px solid var(--line); }
 .seg button:hover { color: var(--fg); }
 .seg button[aria-pressed="true"] { color: var(--fg); background: var(--surface-2); box-shadow: inset 0 -2px 0 var(--accent); }
-#league-pick { margin-left: auto; align-self: center; flex: none; }
-#league-pick:empty { display: none; }
 @media (max-width: 720px) {
   .rail { flex-wrap: wrap; }
-  .picker, #league-pick { order: -1; padding-bottom: 4px; }
-  /* A select is as wide as its longest option (a GL team name), which pushed it onto its own
-     line; here it takes only the room beside the switch and truncates (owner, 2026-12-22). */
-  #league-pick { flex: 1 1 0; min-width: 0; display: flex; justify-content: flex-end; }
-  #league-pick select { width: 100%; max-width: 280px; min-width: 0; text-overflow: ellipsis; }
+  .picker, .meta { order: -1; padding-bottom: 4px; }
+  .meta { flex: 1 1 0; min-width: 0; }
   nav.tabs { flex-basis: 100%; }
 }
 .tab { font: 600 14px/1 var(--body); background: transparent; color: var(--muted);
@@ -98,7 +93,7 @@ select { appearance: none; -webkit-appearance: none; padding-right: 34px; cursor
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%238b8b8b' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
   background-repeat: no-repeat; background-position: right 12px center; }
 input[type="search"] { width: 210px; max-width: 100%; }
-#team-pick { width: 230px; max-width: 100%; text-overflow: ellipsis; }
+#team-pick, #room-pick { width: 230px; max-width: 100%; text-overflow: ellipsis; }
 input::placeholder { color: var(--muted); }
 .spacer { flex: 1 1 0; }
 /* The two highlight controls travel as ONE unit (owner): they wrap together, never apart. */
@@ -182,6 +177,8 @@ a.nm:hover { text-decoration: underline; text-underline-offset: 2px; }
 .divs.show-alts { grid-template-columns: 1fr; }
 .div-block { display: grid; gap: 10px; min-width: 0; }
 .div-block h3 { font: 600 17px/1.2 var(--body); margin: 0; }
+/* A division's heading row; the first one also carries the 2nd–4th toggle (owner). */
+.div-head { display: flex; align-items: center; gap: 10px 14px; flex-wrap: wrap; min-height: 36px; }
 .tbl { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; overflow-x: auto; }
 table.ss { border-collapse: collapse; width: 100%; min-width: 360px; }
 table.ss th { font: 700 13px/1 var(--body); color: var(--fg); text-align: left; padding: 13px 12px;
@@ -265,11 +262,6 @@ td.shade { color: #fff; font-weight: 600; }
 </head>
 <body>
 <div class="wrap">
-  <header class="top">
-    <h1>MMOLB Leaderboards</h1>
-    <div class="meta" id="meta">Loading the latest numbers…</div>
-  </header>
-
   <div class="rail">
     <div class="picker" id="picker"></div>
     <nav class="tabs" role="tablist" aria-label="Boards">
@@ -278,7 +270,7 @@ td.shade { color: #fff; font-weight: 600; }
       <button class="tab" role="tab" id="tab-standings" data-tab="standings" aria-selected="false" hidden>Standings</button>
       <button class="tab" role="tab" id="tab-superstar" data-tab="superstar" aria-selected="false">SuperStars</button>
     </nav>
-    <div id="league-pick"></div>
+    <div class="meta" id="meta">Loading the latest numbers…</div>
   </div>
 
   <main id="view"><div class="state">Loading leaderboards…</div></main>
@@ -304,7 +296,7 @@ const h = (tag, attrs = {}, ...kids) => {
 
 // `data` is the board on screen; `boards` caches each board file once fetched.
 const state = { index: null, boards: {}, data: null, board: "gl", llBoard: "ll", pending: null,
-  tab: "leaders", section: "batting", teamSection: null, min: null, query: "", team: "", glTeam: "", alts: {},
+  tab: "leaders", section: "batting", teamSection: null, min: null, team: "", glTeam: "", alts: {},
   standings: {}, stSeason: null, stSection: "lesser" };
 const TABS = ["leaders", "teams", "standings", "superstar"];
 const store = {
@@ -342,9 +334,11 @@ function teamLabel(tid, plain = false) {
   return { text: [plain ? null : t.league_emoji, t.emoji].filter(Boolean).join("") + " " + t.name, color: t.color };
 }
 
-// A player's name, linked to their MMOLB page when the id is known.
+// A player's name, linked to their MMOLB page when the id is known. A recomposed player's
+// earlier incarnation has the id "<player_id>~<k>" (data_cache.build_recompositions); MMOLB
+// knows only the player id.
 function playerName(pid, name) {
-  return pid ? h("a", { class: "nm", href: `https://mmolb.com/player/${pid}`, target: "_blank", rel: "noopener" }, name)
+  return pid ? h("a", { class: "nm", href: `https://mmolb.com/player/${String(pid).split("~")[0]}`, target: "_blank", rel: "noopener" }, name)
              : h("span", { class: "nm" }, name);
 }
 
@@ -403,12 +397,10 @@ function cardRows(card, minVal, kind) {
   return card.pool.filter(r => r[2] >= minVal).slice(0, Math.max(card.top.length, 10));
 }
 
-// ── highlight, shared by every tab: a picked team, or rows matching the typed text ──
-function isHit(tid, ...texts) {
+// ── highlight, shared by every tab: the picked team ──
+function isHit(tid) {
   if (state.team && tid === state.team) return true;
-  if (state.tab !== "leaders" && glTeam() && tid === glTeam()) return true;
-  const query = state.query.trim().toLowerCase();
-  return !!query && texts.some(t => t && t.toLowerCase().includes(query));
+  return state.tab !== "leaders" && !!glTeam() && tid === glTeam();
 }
 function searchBox() {
   const teams = Object.keys(state.data.teams)
@@ -418,10 +410,8 @@ function searchBox() {
     h("option", { value: "" }, "Highlight a team"),
     teams.map(t => h("option", { value: t.tid, selected: t.tid === state.team }, t.label)));
   pick.addEventListener("change", () => { state.team = pick.value; renderGridOnly(); });
-  const search = h("input", { type: "search", id: "player-search", placeholder: "Highlight a player or team",
-    value: state.query, "aria-label": "Highlight a player or team" });
-  search.addEventListener("input", () => { state.query = search.value; renderGridOnly(); });
-  return [h("div", { class: "hl" }, pick, search)];
+  // The room dropdown took the search box's place (owner, 2026-12-24).
+  return [h("div", { class: "hl" }, pick, roomPick())];
 }
 
 // Card footnotes (owner, 2026-12-23): a card's `fn` gets a superscript number in its title
@@ -453,7 +443,7 @@ function playerCard(card, minVal, kind, qualText) {
   rows.forEach((r, i) => {
     const p = state.data.players[r[0]];
     const team = teamLabel(p[2]);
-    const hit = isHit(p[2], p[1], team.text);
+    const hit = isHit(p[2]);
     list.append(h("li", { class: "row" + (hit ? " hit" : ""), style: team.color ? `--tc:${team.color}` : null },
       h("span", { class: "rk" }, i + 1),
       h("span", { class: "who", title: team.text ? `${p[1]} - ${team.text}` : p[1] },
@@ -494,7 +484,7 @@ function featCard(card) {
       detail = [r[2] === r[4] ? `Day ${r[2]}` : `Days ${r[2]}–${r[4]}`, r[5] ? h("b", {}, " · active") : null];
     } else if (card.count) { val = r[1]; detail = ["latest ", gameLink(r, `Day ${r[2]}`)]; }
     else { val = r[1]; detail = [gameLink(r, `Day ${r[2]}`), opp ? ` vs ${opp}` : ""]; }
-    const hit = isHit(p[2], p[1], team.text);
+    const hit = isHit(p[2]);
     list.append(h("li", { class: "row feat" + (hit ? " hit" : ""), style: team.color ? `--tc:${team.color}` : null },
       h("span", { class: "rk" }, i + 1),
       h("span", { class: "who", title: team.text ? `${p[1]} - ${team.text}` : p[1] },
@@ -562,7 +552,7 @@ function renderLeaders(view) {
   view.append(grid, footnoteList());
 }
 
-// Redraws only the boards under the search box, so typing keeps the input's focus.
+// Redraws only the boards under the controls, so a highlight pick keeps the page in place.
 function renderGridOnly() {
   if (state.tab === "leaders") {
     const grid = $("#card-grid");
@@ -603,7 +593,7 @@ function renderTeams(view) {
 
 function teamRow(tid, rank, val, fmt) {
   const team = teamLabel(tid);
-  return h("li", { class: "row" + (isHit(tid, team.text) ? " hit" : ""), style: team.color ? `--tc:${team.color}` : null },
+  return h("li", { class: "row" + (isHit(tid) ? " hit" : ""), style: team.color ? `--tc:${team.color}` : null },
     h("span", { class: "rk" }, rank),
     h("span", { class: "who team-only", title: team.text }, teamName(tid, team.text)),
     h("span", { class: "val" }, fmtVal(val, fmt)));
@@ -636,7 +626,7 @@ function slotCell(e, cls = "") {
   if (!e || e.player === "—") return h("td", { class: cls }, h("div", { class: "slot" }, "—"));
   const { text: team, color } = teamLabel(e.team_id, state.board === "gl");
   const classes = ["slot", e.tied ? "tied" : "", e.status === "confirmed" ? "dim" : "",
-    isHit(e.team_id, e.player, team) ? "hit" : ""].join(" ");
+    isHit(e.team_id) ? "hit" : ""].join(" ");
   return h("td", { class: cls },
     h("div", { class: classes, style: color ? `--tc:${color}` : null },
       h("span", { class: "who", title: team ? `${e.player} - ${team}` : e.player },
@@ -646,17 +636,14 @@ function slotCell(e, cls = "") {
 
 function renderSuperstar(view) {
   const ss = state.data.superstar;
-  const on = altsOn();
-  const toggle = h("button", { class: "toggle", onclick: () => { state.alts[altsRoom()] = !on; render(); } },
-    on ? "Hide 2nd–4th" : "Show 2nd–4th");
-  view.append(h("div", { class: "controls" }, h("span", { class: "spacer" }), ...searchBox()));
-  view.append(h("div", { class: "section-head" }, h("h2", {}, superstarName()),
-    h("span", { class: "min" }, `${state.data.days} · ${ss.min}`), h("span", { class: "spacer" }), toggle));
+  // The dropdowns share the heading's line, and the day range lives in the header only
+  // (owner, 2026-12-24); the qualifying bar moves to the legend.
+  view.append(h("div", { class: "controls" }, h("h2", {}, superstarName()), h("span", { class: "spacer" }), ...searchBox()));
   view.append(superstarDivs());
   const pool = { gl: "the division's leader", ll: "the leader across every Lesser League",
     ll_one: "the league's leader" }[state.data.board.kind];
   view.append(h("p", { class: "legend" },
-    `Each slot goes to ${pool} in that stat; a player who leads several takes the first. * marks a slot that needed a tiebreaker. Faded alternates already hold a roster spot.`));
+    `Each slot goes to ${pool} in that stat; a player who leads several takes the first. * marks a slot that needed a tiebreaker. Faded alternates already hold a roster spot. ${ss.min}.`));
 }
 
 // 2nd–4th alternates: shown by default on the Lesser rosters, hidden on the Greater (owner,
@@ -668,8 +655,9 @@ function superstarName() { return state.board === "gl" ? "SuperStar Rosters" : "
 
 function superstarDivs() {
   const ss = state.data.superstar;
+  const on = altsOn();
   const wrap = h("div", { class: "divs" + (altsOn() ? " show-alts" : ""), id: "ss-divs" });
-  for (const d of ss.divisions) {
+  ss.divisions.forEach((d, di) => {
     const table = h("table", { class: "ss" },
       h("thead", {}, h("tr", {}, h("th", {}, "Pos"), h("th", {}, "Roster"),
         h("th", { class: "alt" }, "2nd"), h("th", { class: "alt" }, "3rd"), h("th", { class: "alt" }, "4th"))));
@@ -683,11 +671,16 @@ function superstarDivs() {
         d.alternates.map(alt => slotCell(alt[i], "alt"))));
     });
     table.append(body);
+    // The 2nd–4th toggle rides the first division's heading row (owner, 2026-12-24).
+    const toggle = di ? null : h("button", { class: "toggle", onclick: () => { state.alts[altsRoom()] = !on; render(); } },
+      on ? "Hide 2nd–4th" : "Show 2nd–4th");
     wrap.append(h("section", { class: "div-block" },
       // Greater divisions are named plainly (owner); a Lesser roster keeps its league emoji.
-      h("h3", {}, [state.board === "gl" ? null : d.emoji, d.title].filter(Boolean).join(" ")),
+      h("div", { class: "div-head" },
+        h("h3", {}, [state.board === "gl" ? null : d.emoji, d.title].filter(Boolean).join(" ")),
+        toggle ? h("span", { class: "spacer" }) : null, toggle),
       h("div", { class: "tbl" }, table)));
-  }
+  });
   return wrap;
 }
 
@@ -699,32 +692,35 @@ function renderRail() {
     t.setAttribute("aria-selected", String(t.dataset.tab === state.tab));
     if (t.dataset.tab === "standings") t.hidden = !hasStandings();
   });
-  const picker = $("#picker"), leaguePick = $("#league-pick");
-  leaguePick.replaceChildren();
-  // Greater: the Lesser League picker's spot holds the team picker (owner, 2026-12-22); see glTeam().
-  if (room === "Greater" && state.data?.team_feats) {
-    const tids = Object.keys(state.data.team_feats)
-      .sort((a, b) => state.data.teams[a].name.localeCompare(state.data.teams[b].name));
-    const sel = h("select", { "aria-label": "Greater League team" },
-      h("option", { value: "" }, "All Greater teams"),
-      tids.map(tid => h("option", { value: tid, selected: tid === glTeam() }, teamLabel(tid, true).text)));
-    sel.addEventListener("change", () => { state.glTeam = sel.value; store.set("gl_team", sel.value); render(); });
-    leaguePick.append(sel);
-  }
+  const picker = $("#picker");
   // Before the Lesser Leagues' first game of a season the index carries the GL board only.
   if (!state.index.boards.some(b => b.kind !== "gl")) { picker.replaceChildren(); return; }
   const seg = h("div", { class: "seg", role: "group", "aria-label": "League" },
     h("button", { "aria-pressed": String(room === "Greater"), onclick: () => setBoard("gl") }, "Greater"),
     h("button", { "aria-pressed": String(room === "Lesser"), onclick: () => setBoard(state.llBoard) }, "Lesser"));
   picker.replaceChildren(seg);
-  if (room === "Lesser") {
-    const sel = h("select", { "aria-label": "Lesser League" },
-      state.index.boards.filter(b => b.kind !== "gl").map(b =>
-        h("option", { value: b.key, selected: b.key === state.board },
-          [b.emoji, b.name].filter(Boolean).join(" "))));
-    sel.addEventListener("change", () => setBoard(sel.value));
-    leaguePick.append(sel);
+}
+
+// The room dropdown, beside the highlight picker in each tab's controls (owner, 2026-12-24):
+// on Lesser it picks the Lesser board; on Greater it picks one GL team (owner, 2026-12-22),
+// see glTeam(). null when the room has nothing to pick.
+function roomPick() {
+  if (state.board === "gl") {
+    if (!state.data?.team_feats) return null;
+    const tids = Object.keys(state.data.team_feats)
+      .sort((a, b) => state.data.teams[a].name.localeCompare(state.data.teams[b].name));
+    const sel = h("select", { id: "room-pick", "aria-label": "Greater League team" },
+      h("option", { value: "" }, "All Greater teams"),
+      tids.map(tid => h("option", { value: tid, selected: tid === glTeam() }, teamLabel(tid, true).text)));
+    sel.addEventListener("change", () => { state.glTeam = sel.value; store.set("gl_team", sel.value); render(); });
+    return sel;
   }
+  const sel = h("select", { id: "room-pick", "aria-label": "Lesser League" },
+    state.index.boards.filter(b => b.kind !== "gl").map(b =>
+      h("option", { value: b.key, selected: b.key === state.board },
+        [b.emoji, b.name].filter(Boolean).join(" "))));
+  sel.addEventListener("change", () => setBoard(sel.value));
+  return sel;
 }
 
 // Fetches a board's file once; a later pick of the same board reads the cache.
@@ -933,7 +929,7 @@ function teamCol(st, prefix = null) {
     return { cls: "l tmc", style: t.color ? `--tc:${t.color}` : null, title: text,
       text: r.team ? teamName(r.team, text) : text }; } };
 }
-function hitCls(st, r) { return isHit(r.team, stTeam(st, r.team).text) ? "hit" : ""; }
+function hitCls(st, r) { return isHit(r.team) ? "hit" : ""; }
 
 function seasonPicker() {
   const seasons = state.index.standings.seasons;
@@ -1026,7 +1022,7 @@ function standingsBody(st) {
 
   if (state.stSection === "kumite") {
     head(one ? `Kumite Standings · ${lgName(one)} highlighted` : "Kumite Standings");
-    const mine = r => (one && st.teams[r.team]?.league === one) || isHit(r.team, stTeam(st, r.team).text) ? "hit" : "";
+    const mine = r => (one && st.teams[r.team]?.league === one) || isHit(r.team) ? "hit" : "";
     const lgEmoji = r => lg[st.teams[r.team]?.league]?.emoji;
     const kShade = shader(sh.kumite_gb, st.kumite.map(r => r.gb));
     const rShade = shader(sh.run_diff_rb, st.run_diff.map(r => r.rb));
