@@ -114,6 +114,13 @@ sup.fnref a:hover, .fnotes a.fnback:hover { text-decoration: underline; }
 .section-head { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }
 h2 { font: 600 19px/1.2 var(--body); margin: 0; letter-spacing: -.005em; }
 .section-head .min { color: var(--muted); font-size: 13px; }
+/* A title row that also carries the dropdowns (owner, 2026-12-24); on a phone they sit above it. */
+.section-head.bar { align-items: center; row-gap: 10px; }
+.section-head.bar .min { align-self: baseline; padding-top: 4px; }
+@media (max-width: 720px) {
+  .section-head.bar .hl { order: -1; flex-basis: 100%; justify-content: flex-end; }
+  .section-head.bar .spacer { display: none; }
+}
 
 /* 380px floor: three cards across at the 1320px page width (four would truncate team names). */
 .grid { display: grid; gap: 14px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 380px), 1fr)); }
@@ -258,6 +265,55 @@ table.st tr.elim2 td.tmc { text-decoration: line-through; }
 /* Red at 0 games (or runs) back, fading to black at the scale's far end. */
 td.shade { color: #fff; font-weight: 600; }
 @media (prefers-reduced-motion: no-preference) { .tab, .chip, .toggle { transition: color .15s, background .15s, border-color .15s; } }
+
+/* ── Team Stats tab (owner layout, 2026-12-24; task_web_leaderboard.md item 9) ── */
+.team-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.team-side { display: grid; gap: 8px; justify-items: end; }
+@media (max-width: 720px) { .team-row .team-side { order: -1; flex-basis: 100%; } .team-row .spacer { display: none; } }
+.team-head { display: inline-flex; align-items: center; min-width: min(100%, 380px); border-radius: 10px;
+  padding: 12px 18px 12px 20px; border: 1px solid var(--line);
+  background: color-mix(in oklab, var(--tc, var(--surface)) 36%, var(--surface));
+  box-shadow: inset 6px 0 0 var(--tc, transparent); }
+.team-head h2 { font-size: 22px; }
+.team-head h2 a { color: var(--fg); text-decoration: none; }
+.team-head h2 a:hover { text-decoration: underline; text-underline-offset: 3px; }
+table.tp { border-collapse: collapse; width: 100%; font-size: 13px; }
+table.tp th { font: 700 12.5px/1 var(--body); color: var(--fg); padding: 11px 8px; text-align: right;
+  border-bottom: 1px solid var(--line); white-space: nowrap; background: var(--surface); }
+table.tp td { padding: 6px 8px; text-align: right; border-bottom: 1px solid var(--row-line); white-space: nowrap; }
+table.tp .l { text-align: left; }
+table.tp td.nmc { font-weight: 600; position: sticky; left: 0; background: var(--surface); }
+table.tp th.l:first-child { position: sticky; left: 0; z-index: 1; }
+table.tp th button.sort { all: unset; cursor: pointer; }
+table.tp th button.sort:hover { color: var(--accent); }
+table.tp th button.sort:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+table.tp th[aria-sort] { color: var(--accent); }
+table.tp th[aria-sort="descending"] button.sort::after { content: " \25BE"; }
+table.tp th[aria-sort="ascending"] button.sort::after { content: " \25B4"; }
+table.tp th.gs, table.tp td.gs { border-left: 1px solid var(--line); }
+table.tp tr.total td { background: var(--surface-2); font-weight: 600; border-top: 1px solid var(--line); }
+table.tp td.pc { font-weight: 600; cursor: default; }
+table.tp a.nm { color: var(--fg); }
+/* A player who left the team during the season. */
+table.tp tr.gone td, table.tp tr.gone td.nmc { background: #2a0e0e; }
+.team-foot { display: grid; gap: 8px; margin-top: 6px; }
+.plegend { display: flex; align-items: flex-start; gap: 10px; font-size: 12.5px; color: var(--muted); }
+.plegend .end { line-height: 12px; }
+.pscale { width: 360px; max-width: 60vw; }
+.pbar { display: flex; height: 12px; border-radius: 3px; overflow: hidden; gap: 2px; background: var(--bg); }
+.pbar span { display: block; }
+.pticks { position: relative; height: 16px; }
+.pticks span { position: absolute; top: 2px; transform: translateX(-50%); }
+.pticks span::before { content: ""; position: absolute; left: 50%; top: -5px; height: 4px; border-left: 1px solid var(--muted); }
+.team-list { display: grid; gap: 8px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr)); }
+.team-list button { font: 600 13.5px/1.3 var(--body); color: var(--fg); text-align: left; cursor: pointer;
+  border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px;
+  background: color-mix(in oklab, var(--tc, var(--surface)) 36%, var(--surface)); box-shadow: inset 4px 0 0 var(--tc, transparent); }
+.team-list button:hover { border-color: var(--muted); }
+#tip { position: fixed; z-index: 10; pointer-events: none; background: #1f1f1f; color: var(--fg);
+  border: 1px solid var(--line); border-radius: 6px; padding: 6px 9px; font-size: 12.5px; line-height: 1.35;
+  box-shadow: 0 4px 14px rgba(0,0,0,.5); max-width: 260px; }
+#tip[hidden] { display: none; }
 </style>
 </head>
 <body>
@@ -269,10 +325,12 @@ td.shade { color: #fff; font-weight: 600; }
       <button class="tab" role="tab" id="tab-teams" data-tab="teams" aria-selected="false">Teams</button>
       <button class="tab" role="tab" id="tab-standings" data-tab="standings" aria-selected="false" hidden>Standings</button>
       <button class="tab" role="tab" id="tab-superstar" data-tab="superstar" aria-selected="false">SuperStars</button>
+      <button class="tab" role="tab" id="tab-team" data-tab="team" aria-selected="false" hidden>Team Stats</button>
     </nav>
     <div class="meta" id="meta">Loading the latest numbers…</div>
   </div>
 
+  <div id="tip" hidden></div>
   <main id="view"><div class="state">Loading leaderboards…</div></main>
 
   <footer>Stats from the MMOLB API and MMOLDB. Rate leaders need the qualifying minimum shown on each board; League Average and Standard Deviation are measured over qualified players.</footer>
@@ -298,7 +356,7 @@ const h = (tag, attrs = {}, ...kids) => {
 const state = { index: null, boards: {}, data: null, board: "gl", llBoard: "ll", pending: null,
   tab: "leaders", section: "batting", teamSection: null, min: null, team: "", glTeam: "", alts: {},
   standings: {}, stSeason: null, stSection: "lesser" };
-const TABS = ["leaders", "teams", "standings", "superstar"];
+const TABS = ["leaders", "teams", "standings", "superstar", "team"];
 const store = {
   get(k) { try { return localStorage.getItem("mmolb-lb:" + k); } catch { return null; } },
   set(k, v) { try { localStorage.setItem("mmolb-lb:" + k, v); } catch { /* storage blocked */ } },
@@ -398,11 +456,21 @@ function cardRows(card, minVal, kind) {
 }
 
 // ── highlight, shared by every tab: the picked team ──
-function isHit(tid) {
-  if (state.team && tid === state.team) return true;
-  return state.tab !== "leaders" && !!glTeam() && tid === glTeam();
+// Lesser: the Highlight a team pick; Greater: the GL team pick, off Players (which it narrows).
+function hlTeam() { return state.team || (state.tab !== "leaders" ? glTeam() : ""); }
+function isHit(tid) { return !!hlTeam() && tid === hlTeam(); }
+
+// A section title with the highlight dropdowns on its row (owner, 2026-12-24); on a phone
+// the dropdowns move above the title (CSS). `extra` follows the title (the day range).
+function titleRow(title, ...extra) {
+  return h("div", { class: "section-head bar" }, h("h2", {}, title), ...extra,
+    h("span", { class: "spacer" }), ...searchBox());
 }
+// The highlight dropdowns. Greater has ONE: its room dropdown picks the GL team, which
+// narrows Players and highlights everywhere else, so a second team picker beside it was
+// redundant (owner, 2026-12-24). Lesser keeps Highlight a team beside its league picker.
 function searchBox() {
+  if (state.board === "gl") { const room = roomPick(); return [h("div", { class: "hl" }, room)]; }
   const teams = Object.keys(state.data.teams)
     .map(tid => ({ tid, label: teamLabel(tid).text, name: state.data.teams[tid].name }))
     .sort((a, b) => a.name.localeCompare(b.name));
@@ -528,8 +596,9 @@ function renderLeaders(view) {
 
   // The section chips get their own row (owner, 2026-12-22): sharing it with the Min
   // control and the highlight pair split the pair across lines on ordinary widths.
-  view.append(h("div", { class: "controls" }, chips));
-  const controls = h("div", { class: "controls" });
+  // The Min control rides the chip row, right-justified, wrapping below when there is no
+  // room; the dropdowns ride the title row (owner, 2026-12-24).
+  const controls = h("div", { class: "controls" }, chips, h("span", { class: "spacer" }));
   if (kind) {
     const sel = h("select", { id: "min-select", "aria-label": `Minimum ${unit}` },
       minOptions(kind).map(v => h("option", { value: v, selected: v === state.min },
@@ -537,15 +606,12 @@ function renderLeaders(view) {
     sel.addEventListener("change", () => { state.min = +sel.value; render(); });
     controls.append(h("label", { class: "field", for: "min-select" }, `Min ${unit}`, sel));
   }
-  controls.append(...searchBox());
-
   view.append(controls);
   if (kind && state.min !== defaultMin(kind)) {
     view.append(h("div", { class: "notice" },
       `Rate boards show players with at least ${state.min} ${unit}. League average and standard deviation stay at the qualified bar (${defaultMin(kind)} ${unit}).`));
   }
-  view.append(h("div", { class: "section-head" }, h("h2", {}, boardTitle(sec.title)),
-    h("span", { class: "min" }, `${state.data.days} · ${sec.min}`)));
+  view.append(titleRow(boardTitle(sec.title), h("span", { class: "min" }, `${state.data.days} · ${sec.min}`)));
   const grid = h("div", { class: "grid", id: "card-grid" });
   state.fns = sectionFootnotes(sectionCards(sec));
   sectionCards(sec).forEach(c => grid.append(anyCard(c, state.min, kind, sec.min)));
@@ -585,9 +651,8 @@ function renderTeams(view) {
       class: "chip", "aria-pressed": String(s.key === sec.key),
       onclick: () => { state.teamSection = s.key; store.set("team_section", s.key); render(); },
     }, s.title)));
-  view.append(h("div", { class: "controls" }, chips, h("span", { class: "spacer" }), ...searchBox()));
-  view.append(h("div", { class: "section-head" }, h("h2", {}, boardTitle(sec.title)),
-    h("span", { class: "min" }, `${state.data.days} · ${tb.min}`)));
+  view.append(h("div", { class: "controls" }, chips));
+  view.append(titleRow(boardTitle(sec.title), h("span", { class: "min" }, `${state.data.days} · ${tb.min}`)));
   view.append(teamsGrid(sec));
 }
 
@@ -603,10 +668,11 @@ function teamRow(tid, rank, val, fmt) {
 // from the card's ranked field (`pool`, leaderboard_web._team_card), above the footer
 // (owner, 2026-12-22). A team below the Min GP bar is in no field and gets no row.
 function ownTeamRow(card, tb) {
-  if (!state.team || !card.pool || card.top.some(r => r[0] === state.team)) return null;
-  const i = card.pool.findIndex(r => tb.ids[r[0]] === state.team);
+  const tid = hlTeam();
+  if (!tid || !card.pool || card.top.some(r => r[0] === tid)) return null;
+  const i = card.pool.findIndex(r => tb.ids[r[0]] === tid);
   if (i < 0) return null;
-  return h("ol", { class: "rows own" }, teamRow(state.team, i + 1, card.pool[i][1], card.fmt));
+  return h("ol", { class: "rows own" }, teamRow(tid, i + 1, card.pool[i][1], card.fmt));
 }
 
 function teamsGrid(sec) {
@@ -638,7 +704,7 @@ function renderSuperstar(view) {
   const ss = state.data.superstar;
   // The dropdowns share the heading's line, and the day range lives in the header only
   // (owner, 2026-12-24); the qualifying bar moves to the legend.
-  view.append(h("div", { class: "controls" }, h("h2", {}, superstarName()), h("span", { class: "spacer" }), ...searchBox()));
+  view.append(titleRow(superstarName()));
   view.append(superstarDivs());
   const pool = { gl: "the division's leader", ll: "the leader across every Lesser League",
     ll_one: "the league's leader" }[state.data.board.kind];
@@ -691,6 +757,7 @@ function renderRail() {
   document.querySelectorAll(".tab").forEach(t => {
     t.setAttribute("aria-selected", String(t.dataset.tab === state.tab));
     if (t.dataset.tab === "standings") t.hidden = !hasStandings();
+    if (t.dataset.tab === "team") t.hidden = !state.index?.team_pages;
   });
   const picker = $("#picker");
   // Before the Lesser Leagues' first game of a season the index carries the GL board only.
@@ -779,6 +846,7 @@ function render() {
   if (state.tab === "leaders") renderLeaders(view);
   else if (state.tab === "teams") renderTeams(view);
   else if (state.tab === "standings" && hasStandings()) renderStandings(view);
+  else if (state.tab === "team" && state.index.team_pages) renderTeamTab(view);
   else renderSuperstar(view);
   window.scrollTo(0, scroll);
 }
@@ -955,14 +1023,14 @@ async function renderStandings(view) {
   const controls = h("div", { class: "controls" });
   if (state.board !== "gl") {
     controls.append(h("div", { class: "chips", role: "group", "aria-label": "Standings" },
-      [["lesser", "Lesser Standings"], ["kumite", "Kumite Standings"]].map(([key, title]) => h("button", {
+      [["lesser", "Lesser Standings"], ["kumite", "Kumite"]].map(([key, title]) => h("button", {
         class: "chip", "aria-pressed": String(state.stSection === key),
         onclick: () => { state.stSection = key; store.set("st_section", key); render(); },
       }, title))));
   }
-  // The season picker lives in the header, in place of the "Season N" label (owner).
-  controls.append(h("span", { class: "spacer" }), ...searchBox());
-  view.append(controls);
+  // The season picker lives in the header, in place of the "Season N" label (owner); the
+  // dropdowns ride the first title row (standingsBody).
+  if (controls.childNodes.length) view.append(controls);
   view.append(standingsBody(st));
 }
 
@@ -973,8 +1041,12 @@ function standingsBody(st) {
   const lg = Object.fromEntries((st.leagues || []).map(l => [l.key, l]));
   const lgName = k => [lg[k]?.emoji, lg[k]?.name].filter(Boolean).join(" ");
   // The note goes under the tables, at the bottom of the page (owner).
-  const head = title =>
-    body.append(h("div", { class: "section-head" }, h("h2", {}, title), h("span", { class: "min" }, st.days)));
+  let titled = false;
+  const head = title => {
+    const extra = h("span", { class: "min" }, st.days);
+    body.append(titled ? h("div", { class: "section-head" }, h("h2", {}, title), extra) : titleRow(title, extra));
+    titled = true;
+  };
   const note = text => { if (text) body.append(h("p", { class: "legend" }, text)); return body; };
   // Two-step fade: "first" = out of 1st, "second" = out of the last place that counts.
   const elimCls = e => e === "second" ? "elim2" : e === "first" ? "elim1" : "";
@@ -1020,49 +1092,46 @@ function standingsBody(st) {
   const llNote = st.final ? "" : "🔒 place decided. ⬆️ top 2 guaranteed. " +
     "Faded: can no longer finish 1st. Faded and struck through: can no longer finish 2nd.";
 
+  // Knife Fight Rankings: on Lesser Standings with All Lesser Leagues picked (owner, 2026-12-24).
+  const knifeCard = () => stCard("Knife Fight Rankings", null, stTable(st.knife_fight, [
+    { label: "League", l: true, cell: r => ({ cls: "l", text: lgName(r.league), title: `score ${r.total}` }) },
+    { label: "Knives", l: true, cell: r => ({ cls: "l",
+        text: (r.marks || []).map(m => MARKS[m]).join("") +
+          (r.knives ? "🔪".repeat(r.knives) : (r.marks?.length ? "" : "—")) }) },
+    { label: "<5 #1", cell: r => ({ text: r.under5, title: "teams within 5 games of 1st" }) },
+  ]));
+  const knifeNote = "Knives score how close each league's 1st- and 2nd-place races are" +
+    (st.final ? "." : ". Beside the knives: 🔒 1st place decided, 🔒🔒 1st and 2nd both decided, " +
+      "⬆️ the leader is guaranteed a top 2 finish, ⬆️⬆️ both top 2 teams are known but not their order.");
+
   if (state.stSection === "kumite") {
-    head(one ? `Kumite Standings · ${lgName(one)} highlighted` : "Kumite Standings");
+    head(one ? `Kumite · ${lgName(one)} highlighted` : "Kumite");
     const mine = r => (one && st.teams[r.team]?.league === one) || isHit(r.team) ? "hit" : "";
     const lgEmoji = r => lg[st.teams[r.team]?.league]?.emoji;
-    const kShade = shader(sh.kumite_gb, st.kumite.map(r => r.gb));
-    const rShade = shader(sh.run_diff_rb, st.run_diff.map(r => r.rb));
-    // All Time (owner): every Lesser team, first 100 drawn; no Run Difference card (re-sort
-    // the seeding by RD instead) and no Knife Fight card (meaningless summed over seasons).
-    const kumite = stCard("Kumite Bracket Seeding", allTime ? `${st.kumite.length} teams` : null, stTable(st.kumite, [
+    // The GB scale spans the rows drawn first (the sheet's top 20); a row past them, once
+    // shown, sits at the black end.
+    const kShade = shader(sh.kumite_gb, st.kumite.slice(0, st.kumite_show ?? st.kumite.length).map(r => r.gb));
+    // One table, the page's only one, so no card title; every column sorts, which replaced
+    // the Run Difference Rankings card (re-sort by RD; owner, 2026-12-24). The file holds
+    // every Lesser team; the first `kumite_show` are drawn until the viewer sorts.
+    const kumite = h("div", { class: "tbl st-one fit" }, stTable(st.kumite, [
         teamCol(st, lgEmoji), ...pctCol,
         { label: "GB", cell: r => ({ text: fmtGb(r.gb), cls: "shade", style: kShade(r.gb) }),
           sort: r => r.gb ?? 0, asc: true },
         { label: "RD", cell: r => ({ text: signed(r.rd) }), sort: r => r.rd },
         { label: "LL Rk", cell: r => ({ text: ordinal(r.ll_rank) }), sort: r => r.ll_rank, asc: true },
-      ], mine, allTime, allTime ? 100 : null));
+      ], mine, true, st.kumite_show ?? null));
+    body.append(kumite);
     if (allTime) {
-      body.append(h("div", { class: "st-one fit" }, kumite));
       if (one) { head(`${lgName(one)} Standings`); body.append(wholeLeague(one)); }
       return note(`Every Lesser League team with at least ${st.kumite_min_games ?? 0} games played, seeded by all-time record (W−L) with run differential ` +
         "as the tiebreak. LL Rk is the team's place in its most recent league. " +
         "Click a column header to re-sort the whole list.");
     }
-    body.append(h("div", { class: "st-grid fit" }, kumite,
-      stCard("Run Difference Rankings", null, stTable(st.run_diff, [
-        teamCol(st, lgEmoji),
-        { label: "WD", cell: r => ({ text: signed(r.wd) }), sort: r => r.wd }, ...pctCol,
-        { label: "RD", cell: r => ({ text: signed(r.rd) }), sort: r => r.rd },
-        { label: "RB", cell: r => ({ text: r.rb == null ? "—" : r.rb, cls: "shade", style: rShade(r.rb) }),
-          sort: r => r.rb ?? 0, asc: true },
-      ], mine, allTime)),
-      stCard("Knife Fight Rankings", null, stTable(st.knife_fight, [
-        { label: "League", l: true, cell: r => ({ cls: "l", text: lgName(r.league), title: `score ${r.total}` }) },
-        { label: "Knives", l: true, cell: r => ({ cls: "l",
-            text: (r.marks || []).map(m => MARKS[m]).join("") +
-              (r.knives ? "🔪".repeat(r.knives) : (r.marks?.length ? "" : "—")) }) },
-        { label: "<5 #1", cell: r => ({ text: r.under5, title: "teams within 5 games of 1st" }) },
-      ], r => one && r.league === one ? "hit" : ""))));
-    // A picked league's full table follows, so its race sits next to its knife fight (owner).
+    // A picked league's full table follows the seeding (owner).
     if (one) { head(`${lgName(one)} Standings`); body.append(wholeLeague(one)); }
     note("Every Lesser League team, seeded by record (W−L) with run differential as the tiebreak. " +
-      "LL Rk is the team's place in its own league. Knives score how close each league's 1st- and 2nd-place races are" +
-      (st.final ? "." : ". Beside the knives: 🔒 1st place decided, 🔒🔒 1st and 2nd both decided, " +
-        "⬆️ the leader is guaranteed a top 2 finish, ⬆️⬆️ both top 2 teams are known but not their order."));
+      "LL Rk is the team's place in its own league. Click a column header to re-sort.");
     return one ? note(llNote) : body;
   }
 
@@ -1071,11 +1140,167 @@ function standingsBody(st) {
   if (one) {
     body.append(wholeLeague(one));
   } else {
-    body.append(h("div", { class: "st-grid fit" },
+    // All leagues: Knife Fight Rankings first (live seasons only: summed over All Time it
+    // means nothing), then every league's top 10.
+    body.append(h("div", { class: "st-grid fit" }, allTime || !st.knife_fight ? null : knifeCard(),
       (st.leagues || []).map(l => stCard(lgName(l.key), null, table(st.league_tables[l.key].slice(0, 10))))));
+    if (!allTime && st.knife_fight) note(knifeNote);
   }
   return note(llNote);
 }
+
+
+// ════ Team Stats ════
+// Every number arrives computed in teams/<room>.json (visualizations/analysis/team_pages_web.py),
+// percentiles included; the page lays it out, colours it and re-sorts it. Greater only so far.
+async function loadJson(path) {
+  const res = await fetch(`${path}?v=${encodeURIComponent(state.index.generated_at)}`);
+  if (!res.ok) throw new Error(`${path} answered ${res.status}`);
+  return res.json();
+}
+function fmtCell(v, fmt) {
+  if (v == null) return "—";
+  if (fmt === "ip") return `${Math.floor(v / 3)}.${v % 3}`;
+  return fmtVal(v, fmt);
+}
+
+// Percentile colour scale, worst to best (owner 2026-12-24, trial): a wide white 30-70
+// middle, one light and one strong step each side.
+const SCALE = { cuts: [10, 30, 70, 90],
+  colors: ["#ff6a1f", "#e8b08c", null, "#a3c6f0", "#3d8cff"] };
+function pctStyle(p) {
+  if (p == null) return null;
+  const c = SCALE.colors[SCALE.cuts.filter(x => p >= x).length];
+  return c ? `color:${c}` : null;
+}
+// One bar, each band as wide as its share of the percentile range, ticks at the breaks.
+function scaleLegend() {
+  const edges = [0, ...SCALE.cuts, 100];
+  const bar = h("div", { class: "pbar" }, SCALE.colors.map((c, i) =>
+    h("span", { style: `flex:${edges[i + 1] - edges[i]};background:${c || "var(--fg)"}` })));
+  const ticks = h("div", { class: "pticks" }, SCALE.cuts.map(x => h("span", { style: `left:${x}%` }, x)));
+  return h("div", { class: "plegend" }, h("span", { class: "end" }, "Worst"),
+    h("div", { class: "pscale" }, bar, ticks), h("span", { class: "end" }, "Best"));
+}
+const pctLabel = p => `${ordinal(Math.min(99, Math.max(1, Math.round(p))))} Percentile`;
+
+function teamTable(title, sec, cols, hideRecomp) {
+  // A thin rule where the rate block ends and the counting stats begin.
+  const edge = cols.map((c, i) => i > 0 && (c.asc == null) !== (cols[i - 1].asc == null));
+  // Sortable columns (owner, 2026-12-24). The first click puts the best first: a rate where
+  // lower is better (ERA, BB/9; `asc`) ascending, every other number descending, Name A-Z;
+  // Pos. keeps the file's slot order. A second click reverses. Rows with no value sort last,
+  // Team Total stays at the foot. The pick lasts the visit, per table.
+  const sorts = (state.tpSort ??= {});
+  const sortCols = [
+    { key: "name", label: "Name", l: true, val: r => r.name, asc: true },
+    { key: "pos", label: "Pos.", l: true, val: (r, i) => i, asc: true },
+    ...cols.map(c => ({ key: c.key, label: c.label, val: r => r.v[c.key], asc: c.asc === true })),
+  ];
+  const body = h("tbody");
+  const cell = (r, c, i) => {
+    const p = c.asc == null ? null : r.p?.[c.key];
+    return h("td", { class: [p == null ? "" : "pc", edge[i] ? "gs" : ""].join(" ").trim() || null, style: pctStyle(p),
+      "data-tip": p == null ? null : pctLabel(p) }, fmtCell(r.v[c.key], c.fmt));
+  };
+  // A recomposed player's version that ended during the season.
+  const rows = sec.rows.map((r, i) => ({ r, i })).filter(({ r }) => !(hideRecomp && r.id.includes("~")));
+  const heads = sortCols.map((sc, j) => {
+    const th = h("th", { class: [sc.l ? "l" : "", j > 1 && edge[j - 2] ? "gs" : ""].join(" ").trim() || null, scope: "col" });
+    th.append(h("button", { class: "sort", type: "button", onclick: () => {
+      const cur = sorts[title];
+      sorts[title] = cur?.key === sc.key ? { key: sc.key, desc: !cur.desc } : { key: sc.key, desc: !sc.asc };
+      fill();
+    } }, sc.label));
+    return th;
+  });
+  const fill = () => {
+    const s = sorts[title];
+    const sc = s && sortCols.find(x => x.key === s.key);
+    heads.forEach((th, j) => sortCols[j] === sc ? th.setAttribute("aria-sort", s.desc ? "descending" : "ascending")
+      : th.removeAttribute("aria-sort"));
+    const list = sc ? [...rows].sort((a, b) => {
+      const va = sc.val(a.r, a.i), vb = sc.val(b.r, b.i);
+      if (va == null || vb == null) return va == null ? (vb == null ? a.i - b.i : 1) : -1;
+      const d = typeof va === "string" ? va.localeCompare(vb) : va - vb;
+      return (s.desc ? -d : d) || a.i - b.i;
+    }) : rows;
+    body.replaceChildren(...list.map(({ r }) => h("tr", { class: r.current === false ? "gone" : null },
+      h("td", { class: "l nmc" }, playerName(r.id, r.name)),
+      h("td", { class: "l" }, r.pos || ""), cols.map((c, i) => cell(r, c, i)))),
+      h("tr", { class: "total" }, h("td", { class: "l nmc" }, "Team Total"), h("td", {}),
+        cols.map((c, i) => cell(sec.total, c, i))));
+  };
+  fill();
+  return h("section", { class: "div-block" }, h("h3", {}, title),
+    h("div", { class: "tbl" }, h("table", { class: "tp" }, h("thead", {}, h("tr", {}, heads)), body)));
+}
+
+async function renderTeamTab(view) {
+  if (state.board !== "gl") {
+    view.append(h("div", { class: "state" }, "Team Stats covers the Greater League so far. Lesser League teams follow, one file per league."));
+    return;
+  }
+  if (!state.teamFile) {
+    view.append(h("div", { class: "state" }, "Loading the teams…"));
+    try { state.teamFile = await loadJson(`${state.index.team_pages}gl.json`); }
+    catch (e) { view.replaceChildren(h("div", { class: "state err" }, `Couldn't load the team pages: ${e.message}.`)); return; }
+    if (state.tab === "team") render();   // draw once, with everything loaded
+    return;
+  }
+  const file = state.teamFile;
+  // The team is the room dropdown's Greater team pick, shared with the Players tab.
+  const pick = roomPick();
+  if (pick) pick.firstChild.textContent = "Pick a team";
+  const hideRecomp = store.get("hide_recomp") !== "0";      // on by default
+  const box = h("input", { type: "checkbox", checked: hideRecomp,
+    onchange: e => { store.set("hide_recomp", e.target.checked ? "1" : "0"); render(); } });
+  // The dropdown sits right-justified on the team name's row, the checkbox under it (owner,
+  // 2026-12-24); the free space between them is kept for the Roster / Charts / History chips.
+  const side = h("div", { class: "team-side" }, pick,
+    h("label", { class: "field" }, box, "Hide Recomposed Players"));
+
+  const tid = glTeam();
+  const page = file.teams[tid];
+  if (!page) {
+    view.append(h("div", { class: "team-row" }, h("h2", {}, "Greater League Teams"), h("span", { class: "spacer" }), side));
+    const list = Object.entries(file.teams).sort((a, b) => a[1].team.name.localeCompare(b[1].team.name));
+    view.append(h("div", { class: "team-list" }, list.map(([id, p]) => h("button", { style: p.team.color ? `--tc:${p.team.color}` : null,
+      onclick: () => { state.glTeam = id; store.set("gl_team", id); render(); window.scrollTo(0, 0); } },
+      [p.team.league_emoji, p.team.emoji].filter(Boolean).join(""), " ", p.team.name))));
+    return;
+  }
+  const t = page.team;
+  // The fill hugs the name, above a minimum width; the row's free space is kept for later chips.
+  view.append(h("div", { class: "team-row" },
+    h("div", { class: "team-head", style: t.color ? `--tc:${t.color}` : null },
+      h("h2", {}, h("a", { href: `https://mmolb.com/team/${tid}`, target: "_blank", rel: "noopener" },
+        [t.league_emoji, t.emoji].filter(Boolean).join(""), " ", t.name))),
+    h("span", { class: "spacer" }), side));
+  view.append(teamTable("Batting", page.batting, file.cols.batting, hideRecomp));
+  view.append(teamTable("Pitching", page.pitching, file.cols.pitching, hideRecomp));
+  const room = state.board === "gl" ? "Greater" : "Lesser";
+  view.append(h("div", { class: "team-foot" }, scaleLegend(),
+    h("p", { class: "legend" }, `Percentiles of qualified players from all ${room} League teams. Hover over a number for the exact percentile.`)));
+}
+
+// One floating tooltip for every coloured cell.
+(() => {
+  const tip = $("#tip");
+  const place = e => {
+    const x = Math.min(e.clientX + 14, window.innerWidth - tip.offsetWidth - 8);
+    const y = e.clientY + 18 + tip.offsetHeight > window.innerHeight ? e.clientY - tip.offsetHeight - 10 : e.clientY + 18;
+    tip.style.left = x + "px"; tip.style.top = y + "px";
+  };
+  document.addEventListener("mouseover", e => {
+    const td = e.target.closest?.("td[data-tip]");
+    if (!td) { tip.hidden = true; return; }
+    tip.textContent = td.dataset.tip;
+    tip.hidden = false; place(e);
+  });
+  document.addEventListener("mousemove", e => { if (!tip.hidden) place(e); });
+  document.addEventListener("scroll", () => { tip.hidden = true; }, { passive: true });
+})();
 
 document.querySelectorAll(".tab").forEach(t => t.addEventListener("click", () => setTab(t.dataset.tab)));
 
@@ -1097,7 +1322,8 @@ async function load() {
     if (known(savedLl)) state.llBoard = savedLl;
     // A link names the board and tab ("#ll-psychic/teams"); a bare tab ("#teams") is a
     // pre-Lesser link and means the Greater board. Otherwise the viewer's last board.
-    const [a, b] = location.hash.slice(1).split("/");
+    const [a, b, c] = location.hash.slice(1).split("/");
+    if (b === "team" && c) state.glTeam = c;
     let board = known(store.get("board")) ? store.get("board") : "gl";
     if (known(a)) { board = a; if (TABS.includes(b)) state.tab = b; }
     else if (TABS.includes(a)) { board = "gl"; state.tab = a; }
