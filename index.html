@@ -1281,7 +1281,7 @@ async function renderTeamTab(view) {
   view.append(teamTable("Pitching", page.pitching, file.cols.pitching, hideRecomp));
   const room = state.board === "gl" ? "Greater" : "Lesser";
   view.append(h("div", { class: "team-foot" }, scaleLegend(),
-    h("p", { class: "legend" }, `Percentiles of qualified players from all ${room} League teams. Hover over a number for the exact percentile.`)));
+    h("p", { class: "legend" }, `Percentiles among qualified players from all ${room} League teams; only a qualified player (${file.qual.pa} PA / ${file.qual.ip} IP) is coloured. Team Total ranks among the teams. Hover over a number for the exact percentile.`)));
 }
 
 // One floating tooltip for every coloured cell.
