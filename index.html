@@ -1197,7 +1197,7 @@ function scaleLegend() {
 }
 const pctLabel = p => `${ordinal(Math.min(99, Math.max(1, Math.round(p))))} Percentile`;
 
-function teamTable(title, sec, cols, hideRecomp) {
+function teamTable(title, sec, cols, activeOnly) {
   // A thin rule where the rate block ends and the counting stats begin.
   const edge = cols.map((c, i) => i > 0 && (c.asc == null) !== (cols[i - 1].asc == null));
   // Sortable columns (owner, 2026-12-24). The first click puts the best first: a rate where
@@ -1216,8 +1216,9 @@ function teamTable(title, sec, cols, hideRecomp) {
     return h("td", { class: [p == null ? "" : "pc", edge[i] ? "gs" : ""].join(" ").trim() || null, style: pctStyle(p),
       "data-tip": p == null ? null : pctLabel(p) }, fmtCell(r.v[c.key], c.fmt));
   };
-  // A recomposed player's version that ended during the season.
-  const rows = sec.rows.map((r, i) => ({ r, i })).filter(({ r }) => !(hideRecomp && r.id.includes("~")));
+  // Active Players Only: the 9 active slots of this table (`active`, set in the file), so no
+  // bench, no player who left and no earlier version of a recomposed player.
+  const rows = sec.rows.map((r, i) => ({ r, i })).filter(({ r }) => !activeOnly || r.active);
   const heads = sortCols.map((sc, j) => {
     const th = h("th", { class: [sc.l ? "l" : "", j > 1 && edge[j - 2] ? "gs" : ""].join(" ").trim() || null, scope: "col" });
     th.append(h("button", { class: "sort", type: "button", onclick: () => {
@@ -1264,14 +1265,18 @@ function setPageTeam(tid) {
 
 async function renderTeamTab(view) {
   const key = state.board;
-  const hideRecomp = store.get("hide_recomp") !== "0";      // on by default
-  const box = h("input", { type: "checkbox", checked: hideRecomp,
-    onchange: e => { store.set("hide_recomp", e.target.checked ? "1" : "0"); render(); } });
+  const activeOnly = store.get("active_only") !== "0";      // on by default
+  const box = h("input", { type: "checkbox", checked: activeOnly,
+    onchange: e => { store.set("active_only", e.target.checked ? "1" : "0"); render(); } });
   if (!teamBoards().includes(key)) {
     // The all-LL board: pick a league first (the room dropdown lists them).
     view.append(h("div", { class: "team-row" }, h("h2", {}, "Lesser League Teams"),
       h("span", { class: "spacer" }), h("div", { class: "team-side" }, roomPick())));
-    view.append(h("div", { class: "state" }, "Pick a Lesser League above to see its teams."));
+    // The leagues as a clickable grid, like a league's teams (owner, 2026-12-24); the
+    // dropdown stays as a second way in.
+    view.append(h("div", { class: "team-list" }, state.index.boards.filter(b => teamBoards().includes(b.key) && b.kind !== "gl")
+      .map(b => h("button", { style: b.color ? `--tc:${b.color}` : null,
+        onclick: () => { setBoard(b.key); window.scrollTo(0, 0); } }, [b.emoji, b.name].filter(Boolean).join(" ")))));
     return;
   }
   state.teamFiles ??= {};
@@ -1301,7 +1306,7 @@ async function renderTeamTab(view) {
   // The dropdowns sit right-justified on the team name's row, the checkbox under them (owner,
   // 2026-12-24); the free space between them is kept for the Roster / Charts / History chips.
   const side = h("div", { class: "team-side" }, h("div", { class: "picks" }, picks),
-    h("label", { class: "field" }, box, "Hide Recomposed Players"));
+    h("label", { class: "field" }, box, "Active Players Only"));
 
   const page = file.teams[tid];
   if (!page) {
@@ -1320,8 +1325,8 @@ async function renderTeamTab(view) {
       h("h2", {}, h("a", { href: `https://mmolb.com/team/${tid}`, target: "_blank", rel: "noopener" },
         [t.league_emoji, t.emoji].filter(Boolean).join(""), " ", t.name))),
     h("span", { class: "spacer" }), side));
-  view.append(teamTable("Batting", page.batting, file.cols.batting, hideRecomp));
-  view.append(teamTable("Pitching", page.pitching, file.cols.pitching, hideRecomp));
+  view.append(teamTable("Batting", page.batting, file.cols.batting, activeOnly));
+  view.append(teamTable("Pitching", page.pitching, file.cols.pitching, activeOnly));
   const room = state.board === "gl" ? "Greater" : "Lesser";
   view.append(h("div", { class: "team-foot" }, scaleLegend(),
     h("p", { class: "legend" }, `Percentiles among qualified players from all ${room} League teams; Team Total among qualified teams. Hovering shows the exact percentile.`)));
