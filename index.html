@@ -244,6 +244,8 @@ footer { color: var(--muted); font-size: 12.5px; border-top: 1px solid var(--lin
 .st-pair > .st-col { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
 /* A fixed width, so a column is as wide as its table's names need, not their cut-off minimum. */
 .st-pair .st-one.fit { width: var(--col, 560px); max-width: 100%; }
+/* Kumite has fewer columns than a league table; it is held to about a league table's width. */
+.st-pair .st-one.fit.st-kumite { min-width: min(100%, 520px); }
 .st-grid.fit, .divs.fit {
   grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--col, 400px)), var(--col, 1fr))); }
 .fit.measuring, .fit.measuring > * { width: max-content !important; }
@@ -1141,9 +1143,6 @@ function standingsBody(st) {
           (r.knives ? "🔪".repeat(r.knives) : (r.marks?.length ? "" : "—")) }) },
     { label: "<5 #1", cell: r => ({ text: r.under5, title: "teams within 5 games of 1st" }) },
   ]));
-  const knifeNote = "Knives score how close each league's 1st- and 2nd-place races are" +
-    (st.final ? "." : ". Beside the knives: 🔒 1st place decided, 🔒🔒 1st and 2nd both decided, " +
-      "⬆️ the leader is guaranteed a top 2 finish, ⬆️⬆️ both top 2 teams are known but not their order.");
 
   // Interleague Records (S19 on; owner, 2026-12-29): every league's record against the other
   // leagues, or the picked league's overall line above its record against each of them.
@@ -1151,8 +1150,7 @@ function standingsBody(st) {
   const interleague = into => {
     const il = st.interleague;
     if (!il) return;
-    head(one ? `${lgName(one)} Interleague Record` : "Interleague Records",
-      `${il.days} Interleague Day${il.days === 1 ? "" : "s"}`, into);
+    head(one ? `${lgName(one)} Interleague Record` : "Interleague Records", st.days, into);
     const overall = one ? il.leagues.find(r => r.league === one) : null;
     if (one && !overall) { into.append(h("div", { class: "state" }, `${lgName(one) || "This league"} has no interleague record.`)); return; }
     into.append(h("div", { class: "tbl st-one fit" }, stTable(one ? il.h2h[one] : il.leagues, [
@@ -1171,8 +1169,7 @@ function standingsBody(st) {
   const leagueBlock = () => {
     const rows = st.interleague?.teams?.[one];
     if (!rows) { head(`${lgName(one)} Standings`); body.append(wholeLeague(one)); return true; }
-    head(`${lgName(one)} Interleague Records by Team`,
-      `${st.interleague.days} Interleague Day${st.interleague.days === 1 ? "" : "s"}`);
+    head(`${lgName(one)} Interleague Records by Team`, st.days);
     body.append(h("div", { class: "tbl st-one fit" }, stTable(rows, [
       teamCol(st),
       { ...wl, sort: r => r.w + r.l ? r.w - r.l : null },
@@ -1186,7 +1183,7 @@ function standingsBody(st) {
     // Kumite and Interleague Records are two columns, each its title over its table, so the
     // titles and the tables line up; the second column drops under the first on a narrow page.
     const main = h("div", { class: "st-col" }), side = h("div", { class: "st-col" });
-    head(one ? `Kumite · ${lgName(one)} highlighted` : "Kumite", st.days, main);
+    head("Kumite Standings", st.days, main);
     const mine = r => (one && st.teams[r.team]?.league === one) || isHit(r.team) ? "hit" : "";
     const lgEmoji = r => lg[st.teams[r.team]?.league]?.emoji;
     // The GB scale spans the rows drawn first (the sheet's top 20); a row past them, once
@@ -1195,8 +1192,8 @@ function standingsBody(st) {
     // One table, the page's only one, so no card title; every column sorts, which replaced
     // the Run Difference Rankings card (re-sort by RD; owner, 2026-12-24). The file holds
     // every Lesser team; the first `kumite_show` are drawn until the viewer sorts.
-    const kumite = h("div", { class: "tbl st-one fit" }, stTable(st.kumite, [
-        teamCol(st, lgEmoji), ...pctCol,
+    const kumite = h("div", { class: "tbl st-one fit st-kumite" }, stTable(st.kumite, [
+        teamCol(st, lgEmoji), wl, ...pctCol,
         { label: "GB", cell: r => ({ text: fmtGb(r.gb), cls: "shade", style: kShade(r.gb) }),
           sort: r => r.gb ?? 0, asc: true },
         { label: "RD", cell: r => ({ text: signed(r.rd) }), sort: r => r.rd },
@@ -1225,7 +1222,6 @@ function standingsBody(st) {
     // means nothing), then every league's top 10.
     body.append(h("div", { class: "st-grid fit" }, allTime || !st.knife_fight ? null : knifeCard(),
       (st.leagues || []).map(l => stCard(lgName(l.key), null, table(st.league_tables[l.key].slice(0, 10))))));
-    if (!allTime && st.knife_fight) note(knifeNote);
   }
   return note(llNote);
 }
