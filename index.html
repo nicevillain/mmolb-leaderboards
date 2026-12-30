@@ -244,6 +244,11 @@ footer { color: var(--muted); font-size: 12.5px; border-top: 1px solid var(--lin
 .st-pair > .st-col { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
 /* A fixed width, so a column is as wide as its table's names need, not their cut-off minimum. */
 .st-pair .st-one.fit { width: var(--col, 560px); max-width: 100%; }
+/* A column is as wide as its table, never its title: a long day label is cut with an
+   ellipsis instead of pushing the second table under the first. */
+.st-pair .section-head { flex-wrap: nowrap; width: 0; min-width: 100%; }
+.st-pair .section-head h2 { flex: none; }
+.st-pair .section-head .min { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* Kumite has fewer columns than a league table; it is held to about a league table's width. */
 .st-pair .st-one.fit.st-kumite { min-width: min(100%, 520px); }
 .st-grid.fit, .divs.fit {
@@ -920,7 +925,8 @@ function shader(cfg, values) {
   if (!cfg) return () => null;
   const nums = values.filter(v => typeof v === "number");
   const lo = cfg.mode === "fixed" ? cfg.lo : Math.min(...nums);
-  const hi = cfg.mode === "fixed" ? cfg.hi : Math.max(...nums);
+  const top = cfg.mode === "fixed" ? cfg.hi : Math.max(...nums);
+  const hi = cfg.cap == null ? top : Math.min(top, cfg.cap);   // black no later than `cap`
   return v => {
     if (typeof v !== "number") return "background:#000";
     const t = hi > lo ? Math.min(Math.max((hi - v) / (hi - lo), 0), 1) : 1;
@@ -1150,7 +1156,7 @@ function standingsBody(st) {
   const interleague = into => {
     const il = st.interleague;
     if (!il) return;
-    head(one ? `${lgName(one)} Interleague Record` : "Interleague Records", st.days, into);
+    head(one ? `${lgName(one)} Interleague Record` : "Interleague Records", st.day_label, into);
     const overall = one ? il.leagues.find(r => r.league === one) : null;
     if (one && !overall) { into.append(h("div", { class: "state" }, `${lgName(one) || "This league"} has no interleague record.`)); return; }
     into.append(h("div", { class: "tbl st-one fit" }, stTable(one ? il.h2h[one] : il.leagues, [
@@ -1169,7 +1175,7 @@ function standingsBody(st) {
   const leagueBlock = () => {
     const rows = st.interleague?.teams?.[one];
     if (!rows) { head(`${lgName(one)} Standings`); body.append(wholeLeague(one)); return true; }
-    head(`${lgName(one)} Interleague Records by Team`, st.days);
+    head(`${lgName(one)} Interleague Records by Team`, st.day_label);
     body.append(h("div", { class: "tbl st-one fit" }, stTable(rows, [
       teamCol(st),
       { ...wl, sort: r => r.w + r.l ? r.w - r.l : null },
@@ -1183,7 +1189,8 @@ function standingsBody(st) {
     // Kumite and Interleague Records are two columns, each its title over its table, so the
     // titles and the tables line up; the second column drops under the first on a narrow page.
     const main = h("div", { class: "st-col" }), side = h("div", { class: "st-col" });
-    head("Kumite Standings", st.days, main);
+    head(allTime ? "Kumite Seeding - All-Time" : st.final ? `Kumite Seeding - Season ${st.season}`
+      : "Kumite Seeding", st.day_label, main);
     const mine = r => (one && st.teams[r.team]?.league === one) || isHit(r.team) ? "hit" : "";
     const lgEmoji = r => lg[st.teams[r.team]?.league]?.emoji;
     // The GB scale spans the rows drawn first (the sheet's top 20); a row past them, once
