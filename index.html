@@ -302,7 +302,7 @@ td.shade { color: #fff; font-weight: 600; }
   background: color-mix(in oklab, var(--tc, var(--surface)) 36%, var(--surface));
   box-shadow: inset 6px 0 0 var(--tc, transparent); }
 .team-head h2 { font-size: 22px; }
-.trophies { display: flex; flex-wrap: wrap; gap: 4px 12px; padding-left: 6px; font-size: 18px; font-weight: 600; white-space: nowrap; }
+.trophies { display: flex; flex-wrap: wrap; gap: 4px 16px; padding-left: 6px; font-size: 22px; font-weight: 600; white-space: nowrap; }
 .team-head h2 a { color: var(--fg); text-decoration: none; }
 .team-head h2 a:hover { text-decoration: underline; text-underline-offset: 3px; }
 table.tp { border-collapse: collapse; width: 100%; font-size: 13px; }
@@ -1271,13 +1271,15 @@ function standingsBody(st) {
   if (state.board === "gl") {
     head(titled("Greater Standings"));
     const wrap = h("div", { class: "divs fit" });
+    // All Time has no race to be games back in: the win difference instead (owner).
+    const gbCols = allTime ? [{ label: "WD", cell: r => ({ text: signed(r.w - r.l) }), sort: r => r.w - r.l }] : [
+      { label: "Div GB", cell: r => ({ text: fmtGlGb(r.div_gb) }), sort: r => num(r.div_gb), asc: true },
+      { label: "WC GB", cell: r => ({ text: fmtGlGb(r.wc_gb) }), sort: r => num(r.wc_gb), asc: true }];
     for (const d of st.greater) {
       wrap.append(h("section", { class: "div-block" }, h("h3", {}, d.name),
         h("div", { class: "tbl" }, stTable(d.rows, [
           teamCol(st),
-          wl, ...pctCol,
-          { label: "Div GB", cell: r => ({ text: fmtGlGb(r.div_gb) }), sort: r => num(r.div_gb), asc: true },
-          { label: "WC GB", cell: r => ({ text: fmtGlGb(r.wc_gb) }), sort: r => num(r.wc_gb), asc: true },
+          wl, ...pctCol, ...gbCols,
           { label: "RD", cell: r => ({ text: signed(r.rd) }), sort: r => r.rd },
         ], r => [r.spot ? "spot" : "", elimCls(r.elim), hitCls(st, r)].join(" ").trim(), allTime))));
     }
