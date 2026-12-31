@@ -1267,7 +1267,9 @@ function scaleLegend() {
   return h("div", { class: "plegend" }, h("span", { class: "end" }, "Worst"),
     h("div", { class: "pscale" }, bar, ticks), h("span", { class: "end" }, "Best"));
 }
-const pctLabel = p => `${ordinal(Math.min(99, Math.max(1, Math.round(p))))} Percentile`;
+// `rk` = [rank, qualified players in the pool]; only a qualified row has one.
+const pctLabel = (p, rk) => `${ordinal(Math.min(99, Math.max(1, Math.round(p))))} Percentile`
+  + (rk ? ` · Rank ${rk[0]} / ${rk[1]}` : "");
 
 function teamTable(title, sec, cols, activeOnly) {
   // A thin rule where the rate block ends and the counting stats begin.
@@ -1286,7 +1288,7 @@ function teamTable(title, sec, cols, activeOnly) {
   const cell = (r, c, i) => {
     const p = c.asc == null ? null : r.p?.[c.key];
     return h("td", { class: [p == null ? "" : "pc", edge[i] ? "gs" : ""].join(" ").trim() || null, style: pctStyle(p),
-      "data-tip": p == null ? null : pctLabel(p) }, fmtCell(r.v[c.key], c.fmt));
+      "data-tip": p == null ? null : pctLabel(p, r.r?.[c.key]) }, fmtCell(r.v[c.key], c.fmt));
   };
   // Active Players Only: the 9 active slots of this table (`active`, set in the file), so no
   // bench, no player who left and no earlier version of a recomposed player.
@@ -1399,9 +1401,11 @@ async function renderTeamTab(view) {
     h("span", { class: "spacer" }), side));
   view.append(teamTable("Batting", page.batting, file.cols.batting, activeOnly));
   view.append(teamTable("Pitching", page.pitching, file.cols.pitching, activeOnly));
+  // Absent until the season has its own event data.
+  if (page.defense) view.append(teamTable("Defense", page.defense, file.cols.defense, activeOnly));
   const room = state.board === "gl" ? "Greater" : "Lesser";
   view.append(h("div", { class: "team-foot" }, scaleLegend(),
-    h("p", { class: "legend" }, `Percentiles among qualified players from all ${room} League teams; Team Total among qualified teams. Hovering shows the exact percentile.`)));
+    h("p", { class: "legend" }, `Percentiles among qualified players from all ${room} League teams; Team Total among qualified teams. Hover for percentile and rank (if qualified).`)));
 }
 
 // One floating tooltip for every coloured cell.
