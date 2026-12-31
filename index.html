@@ -807,7 +807,7 @@ function renderTeams(view) {
       onclick: () => { state.teamSection = s.key; store.set("team_section", s.key); render(); },
     }, s.title)));
   view.append(h("div", { class: "controls" }, chips));
-  view.append(titleRow(seasonTitle(boardTitle(sec.title)), daySub(sec.min || tb.min)));
+  view.append(titleRow(seasonTitle(boardTitle(sec.title)), daySub(sec.min === undefined ? tb.min : sec.min)));
   view.append(teamsGrid(sec));
 }
 
