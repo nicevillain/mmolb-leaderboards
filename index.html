@@ -257,6 +257,20 @@ footer { color: var(--muted); font-size: 12.5px; border-top: 1px solid var(--lin
    Greater Standings, Kumite Seeding, a league's standings and its interleague records by team. */
 .st-std { width: min(100%, 630px); }
 .st-pair .st-std { width: 630px; max-width: 100%; }
+/* A picked league's standings carry extra columns past that width (owner): where they do not fit
+   the table scrolls sideways under its # and Team columns, which stay put (fitTables sizes it). */
+.st-more { max-width: 100%; }
+.st-more table.st { border-collapse: separate; border-spacing: 0; }
+.st-more table.st :is(th, td):nth-child(-n+2) { position: sticky; left: 0; z-index: 1; }
+.st-more table.st :is(th, td):nth-child(2) { left: var(--rk, 0); }
+.st-more table.st th:nth-child(-n+2), .st-more table.st td.rk { background: var(--surface); }
+/* A faded row's pinned cells fade by colour: see-through ones would show the columns under them. */
+.st-more table.st tr:is(.elim1, .elim2) td:nth-child(-n+2) { opacity: 1; color: color-mix(in oklab, var(--fg) 60%, var(--surface)); }
+.st-more table.st tr:is(.elim1, .elim2) td.tmc { background: color-mix(in oklab, var(--tc, var(--surface)) 22%, var(--surface)); }
+@media (max-width: 760px) {
+  .st-more table.st :is(th, td) { padding-left: 6px; padding-right: 6px; }
+  .st-more table.st td.rk { padding-right: 4px; }
+}
 .divs.st-two { grid-template-columns: minmax(0, 630px); }
 @media (min-width: 900px) { .divs.st-two { grid-template-columns: repeat(2, minmax(0, 630px)); } }
 .st-grid.fit {
@@ -1164,7 +1178,29 @@ function stTable(rows, cols, rowCls = () => "", sortable = false, limit = null, 
 // that fewer than `data-per-row` (default 2) fit where the row has room for that many.
 const FIT_CAP = { one: 850, side: 650 };
 const FIT_MIN_COL = 380;
+const ST_STD = 630;                             // .st-std's width
 function fitTables() {
+  // A picked league's table: # and Team stay put while the rest scrolls (owner). RD to Away (.eq)
+  // share the widest one's width (owner). Where every column fits beside a readable name nothing
+  // scrolls; else Team takes what # and three stats columns leave of the room (owner).
+  for (const box of document.querySelectorAll(".st-more")) {
+    const room = box.parentElement.clientWidth, edge = box.offsetWidth - box.clientWidth;
+    const ths = [...box.querySelectorAll("th")], eq = ths.filter(th => th.classList.contains("eq"));
+    const wide = th => Math.ceil(th.getBoundingClientRect().width);
+    eq.forEach(th => { th.style.minWidth = ""; });
+    const each = Math.max(...eq.map(wide)), rank = wide(ths[0]);
+    const stats = ths.slice(2).map(th => eq.includes(th) ? each : wide(th));
+    const sum = ns => ns.reduce((n, w) => n + w, 0), all = sum(stats);
+    const three = Math.max(...stats.slice(2).map((_, i) => sum(stats.slice(i, i + 3))));
+    const usual = ST_STD - edge - rank - sum(stats.filter((_, i) => !ths[i + 2].classList.contains("more")));
+    const left = room - edge - rank;
+    const team = Math.min(usual, left - all >= 160 ? left - all : Math.max(left - three, 60));
+    eq.forEach(th => { th.style.minWidth = each + "px"; });
+    box.style.width = Math.min(room, rank + team + all + edge) + "px";
+    box.querySelector("table").style.width = rank + team + all + "px";
+    // Where # really ends, so nothing shows between it and Team.
+    box.style.setProperty("--rk", ths[0].getBoundingClientRect().width + "px");
+  }
   for (const grp of document.querySelectorAll(".fit")) {
     const one = grp.classList.contains("st-one");
     grp.classList.add("measuring");
@@ -1332,18 +1368,27 @@ function standingsBody(st) {
 
   const sh = st.shade || {};
   // One league's standings table (W-L, RD, GB), and that league whole in its own block.
-  const table = (rows) => {
-    const gShade = shader(sh.league_gb, rows.map(r => r.gb));
+  // `extra`: a picked league's further columns (owner), InterL once the season has interleague days.
+  const table = (rows, extra = []) => {
+    const gShade = shader(sh.league_gb, rows.map(r => r.gb)), hcls = extra.length ? "eq" : "";
     return stTable(rows, [
       teamCol(st),
       wl, ...pctCol,
-      { label: "RD", cell: r => ({ text: signed(r.rd) }), sort: r => r.rd },
-      { label: "GB", cell: r => ({ text: fmtGb(r.gb), cls: "shade", style: gShade(r.gb) }),
-        sort: r => r.gb ?? 0, asc: true },
+      { label: "RD", hcls, cell: r => ({ text: signed(r.rd) }), sort: r => r.rd },
+      { label: "GB", hcls, cell: r => ({ text: fmtGb(r.gb), cls: "shade", style: gShade(r.gb) }),
+        sort: r => r.gb ?? 0, asc: true }, ...extra,
     ], r => [elimCls(r.elim), hitCls(st, r)].join(" ").trim(), allTime);
   };
+  const recCol = (label, rec) => ({ label, hcls: "eq more", cell: r => ({ text: rec(r).join("-") }),
+    sort: r => rec(r)[0] + rec(r)[1] ? rec(r)[0] - rec(r)[1] : null });
+  const moreCols = key => {
+    const il = st.interleague?.teams?.[key];
+    const byTeam = il && Object.fromEntries(il.map(r => [r.team, [r.w, r.l]]));
+    return [byTeam ? recCol("InterL", r => byTeam[r.team] || [0, 0]) : null,
+      recCol("Home", r => r.home), recCol("Away", r => r.away)].filter(Boolean);
+  };
   const wholeLeague = key => st.league_tables[key]
-    ? h("div", { class: "tbl st-std" }, table(st.league_tables[key]))
+    ? h("div", { class: "tbl st-std st-more" }, table(st.league_tables[key], moreCols(key)))
     : h("div", { class: "state" }, `${lgName(key) || "This league"} has no standings for ${st.season === "all" ? "All Time" : `Season ${st.season}`}.`);
   const llNote = st.final ? "" : "🔒 place decided. ⬆️ top 2 guaranteed. " +
     "Faded: can no longer finish 1st. Faded and struck through: can no longer finish 2nd.";
@@ -1473,9 +1518,16 @@ function scaleLegend() {
   return h("div", { class: "plegend" }, h("span", { class: "end" }, "Worst"),
     h("div", { class: "pscale" }, bar, ticks), h("span", { class: "end" }, "Best"));
 }
-// `rk` = [rank, qualified players in the pool]; only a qualified row has one.
-const pctLabel = (p, rk) => `${ordinal(Math.min(99, Math.max(1, Math.round(p))))} Percentile`
-  + (rk ? ` · Rank ${rk[0]} / ${rk[1]}` : "");
+// `rk` = [rank, qualified players in the pool, 1 if tied: "T7" (owner)]; only a qualified row has one.
+// `pool` names those players (owner): "Rank 17 / 2748 Batters".
+const pctLabel = (p, rk, pool) => `${ordinal(Math.min(99, Math.max(1, Math.round(p))))} Percentile`
+  + (rk ? ` · Rank ${rk[2] ? "T" : ""}${rk[0]} / ${rk[1]} ${pool}` : "");
+// The pool a Team Stats row is ranked in, as team_pages_web.py groups them: batters together, a
+// pitcher by role (anyone not RP or CL with the starters), a fielder by position. The one
+// Pitchers row on Defense is a team's whole staff.
+const poolName = (title, r, total) => total ? "Teams" : title === "Batting" ? "Batters"
+  : title === "Pitching" ? (/^(RP|CL)/.exec(r.pos)?.[1] || "SP") + "s"
+  : r.pos === "P" ? "Pitching Staffs" : r.pos + "s";
 
 // "🏆x2 🍍x4" beside the team's name (owner), up to the season on screen. Greater: Greatest
 // Series wins, then division pennants. Lesser: Kumites, league titles, players promoted.
@@ -1500,9 +1552,9 @@ function teamTable(title, sec, cols, activeOnly) {
   ];
   const body = h("tbody");
   const cell = (r, c, i) => {
-    const p = c.asc == null ? null : r.p?.[c.key];
-    return h("td", { class: [p == null ? "" : "pc", edge[i] ? "gs" : ""].join(" ").trim() || null, style: pctStyle(p),
-      "data-tip": p == null ? null : pctLabel(p, r.r?.[c.key]) }, fmtCell(r.v[c.key], c.fmt));
+    const p = r.p?.[c.key], rate = c.asc != null;   // counts have the hover text, not the colour
+    return h("td", { class: [p == null || !rate ? "" : "pc", edge[i] ? "gs" : ""].join(" ").trim() || null, style: rate ? pctStyle(p) : null,
+      "data-tip": p == null ? null : pctLabel(p, r.r?.[c.key], poolName(title, r, r === sec.total)) }, fmtCell(r.v[c.key], c.fmt));
   };
   // Active Players Only: the 9 active slots of this table (`active`, set in the file), so no
   // bench, no player who left and no earlier version of a recomposed player.
