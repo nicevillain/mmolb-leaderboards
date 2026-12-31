@@ -513,13 +513,14 @@ const mmolbTeam = tid => `https://mmolb.com/team/${tid}`;
 
 // A team's label, linked to its Team Stats page (owner): the season on screen's, else the
 // current one, else the last it played. A team that left before the first season with Team
-// Stats (older Standings, All Time) has no page here and links to MMOLB.
+// Stats (older Standings, All Time) has no page here and links to MMOLB. All Time opens the
+// team's History (owner).
 function teamName(tid, text) {
   if (!tid) return h("span", { class: "nm" }, text);
   const n = teamSeason(tid);
   if (n == null) return h("a", { class: "nm", href: mmolbTeam(tid), target: "_blank", rel: "noopener" }, text);
   const s = n !== state.top.season ? `s${n}/` : "";
-  return h("a", { class: "nm", "data-team": tid, href: `#${s}${state.board === "gl" ? "gl" : "ll"}/team/${tid}` }, text);
+  return h("a", { class: "nm", "data-team": tid, href: `#${s}${state.board === "gl" ? "gl" : "ll"}/team/${tid}${state.season === "all" ? "/history" : ""}` }, text);
 }
 function teamSeason(tid) {
   const n = boardSeasons().includes(state.season) ? state.season : state.top.season;
@@ -940,13 +941,13 @@ async function loadBoard(key) {
 // files as they are opened.
 const isPast = () => state.index !== state.top;
 const boardSeasons = () => [state.top.season, ...(state.top.past?.seasons || [])];
-// "#s17/ll/teams", "#gl/team/<team id>"; the current season is left out, so older links keep
+// "#s17/ll/teams", "#gl/team/<team id>", "#gl/team/<team id>/history"; the current season is left out, so older links keep
 // working. The entry's saved scroll position stays with it.
 function setHash(board = state.board) {
   const s = state.season !== state.top.season ? `s${state.season}/` : "";
   const tid = state.tab !== "team" ? "" : board === "gl" ? state.tsGl
     : state.index.team_board?.[state.llTeam] === board ? state.llTeam : "";
-  history.replaceState(history.state, "", `#${s}${board}/${state.tab}${tid ? "/" + tid : ""}`);
+  history.replaceState(history.state, "", `#${s}${board}/${state.tab}${tid ? "/" + tid : ""}${tid && state.teamView !== "roster" ? "/" + state.teamView : ""}`);
 }
 async function useSeason(n) {
   if (!state.seasons[n]) {
@@ -1600,7 +1601,7 @@ async function renderTeamTab(view) {
   view.append(h("div", { class: "controls ts-bar" },
     page ? h("div", { class: "chips", role: "group", "aria-label": "View" },
       views.map(([k, l]) => h("button", { class: "chip", "aria-pressed": String(shown === k),
-        onclick: () => { state.teamView = k; store.set("team_view", k); render(); } }, l)),
+        onclick: () => { state.teamView = k; store.set("team_view", k); setHash(); render(); } }, l)),
       h("a", { class: "chip", href: mmolbTeam(tid), target: "_blank", rel: "noopener" }, "MMOLB🔗")) : null,
     h("span", { class: "spacer" }), h("div", { class: "picks" }, picks)));
   if (!page) {
@@ -1750,12 +1751,13 @@ document.querySelectorAll(".tab").forEach(t => t.addEventListener("click", () =>
 
 // Opens what the address names: "#ll-psychic/teams", "#gl/team/<team id>"; a past season comes
 // first ("#s17/ll/teams"). A bare tab ("#teams") is a pre-Lesser link and means the Greater
-// board. With no board named, `fallback`. A Lesser team opens on its own league's board.
+// board. With no board named, `fallback`. A Lesser team opens on its own league's board, and a
+// team on the view named after it, else the viewer's last picked one.
 async function openHash(fallback) {
   const parts = location.hash.slice(1).split("/");
   const linked = /^s(\d+|all)$/.exec(parts[0])?.[1];
   if (linked) parts.shift();
-  const [a, b, c] = parts, named = a === "gl" || a === "ll" || !!a?.startsWith("ll-");
+  const [a, b, c, d] = parts, named = a === "gl" || a === "ll" || !!a?.startsWith("ll-");
   if (named) { if (TABS.includes(b)) state.tab = b; }
   else if (TABS.includes(a)) state.tab = a;
   let board = named ? a : TABS.includes(a) ? "gl" : fallback;
@@ -1773,6 +1775,7 @@ async function openHash(fallback) {
     state.season = season;
   }
   if (state.tab === "team" && c) {
+    state.teamView = [d, store.get("team_view")].find(v => ["roster", "charts", "history"].includes(v)) || "roster";
     if (board === "gl") { state.tsGl = c; store.set("ts_gl_team", c); }
     else { state.llTeam = c; store.set("ll_team", c); board = state.index.team_board?.[c] || board; }
   }
