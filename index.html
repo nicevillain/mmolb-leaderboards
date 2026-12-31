@@ -296,12 +296,13 @@ td.shade { color: #fff; font-weight: 600; }
 .team-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .team-side { display: grid; gap: 8px; justify-items: end; }
 .picks { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
-@media (max-width: 720px) { .team-row .team-side { order: -1; flex-basis: 100%; } .team-row .spacer { display: none; } }
+@media (max-width: 720px) { .team-row .team-side { order: -1; flex-basis: 100%; } .team-row .spacer { display: none; } .team-row .field { margin-left: auto; } }
 .team-head { display: inline-flex; align-items: center; min-width: min(100%, 380px); border-radius: 10px;
   padding: 12px 18px 12px 20px; border: 1px solid var(--line);
   background: color-mix(in oklab, var(--tc, var(--surface)) 36%, var(--surface));
   box-shadow: inset 6px 0 0 var(--tc, transparent); }
 .team-head h2 { font-size: 22px; }
+.trophies { display: flex; flex-wrap: wrap; gap: 4px 12px; padding-left: 6px; font-size: 18px; font-weight: 600; white-space: nowrap; }
 .team-head h2 a { color: var(--fg); text-decoration: none; }
 .team-head h2 a:hover { text-decoration: underline; text-underline-offset: 3px; }
 table.tp { border-collapse: collapse; width: 100%; font-size: 13px; }
@@ -1196,7 +1197,7 @@ async function renderStandings(view) {
   }
   // The season picker lives in the header, in place of the "Season N" label (owner). The
   // Lesser dropdowns sit on the chips' row; Greater has none, as there is nothing to pick (owner).
-  if (state.board === "gl" && st.bracket) controls.append(h("div", { class: "chips", role: "group", "aria-label": "Standings" },
+  if (state.board === "gl" && (st.bracket || st.postseason)) controls.append(h("div", { class: "chips", role: "group", "aria-label": "Standings" },
     [["standings", "Standings"], ["bracket", "Postseason"]].map(([k, l]) => h("button", { class: "chip",
       "aria-pressed": String(state.glSection === k),
       onclick: () => { state.glSection = k; store.set("gl_section", k); render(); } }, l))));
@@ -1256,6 +1257,15 @@ function standingsBody(st) {
     head(titled("Greater Postseason"), b.champion ? "Final Results" : !b.projected ? "In Progress"
       : st.final ? "Upcoming" : `If Season Ended ${st.day_label}`);
     body.append(bracket(st));                  // no legend (owner)
+    return body;
+  }
+  if (state.board === "gl" && st.postseason && state.glSection === "bracket") {
+    head(titled("Greater Postseason"));
+    const rec = (label, w, l) => ({ label, cell: r => ({ text: `${r[w]}-${r[l]}` }), sort: r => r[w] - r[l] });
+    const num0 = (label, k) => ({ label, cell: r => ({ text: r[k] }), sort: r => r[k] });
+    body.append(h("div", { class: "tbl st-one fit" }, stTable(st.postseason, [teamCol(st),
+      rec("Series", "sw", "sl"), rec("Games", "w", "l"),
+      num0("🏆", "titles"), num0("1️⃣🔒", "pennants"), num0("⬆️", "made")], () => "", true)));
     return body;
   }
   if (state.board === "gl") {
@@ -1424,6 +1434,14 @@ function scaleLegend() {
 const pctLabel = (p, rk) => `${ordinal(Math.min(99, Math.max(1, Math.round(p))))} Percentile`
   + (rk ? ` · Rank ${rk[0]} / ${rk[1]}` : "");
 
+// "🏆x2 🍍x4" beside the team's name (owner), up to the season on screen. Greater: Greatest
+// Series wins, then division pennants. Lesser: Kumites, league titles, players promoted.
+function trophies(tid) {
+  const list = (state.top.trophies || [])
+    .map(([e, teams]) => [e, (teams[tid] || []).filter(n => n <= state.index.season).length]).filter(x => x[1]);
+  return list.length ? h("div", { class: "trophies" }, list.map(([e, k]) => h("span", {}, `${e}x${k}`))) : null;
+}
+
 function teamTable(title, sec, cols, activeOnly) {
   // A thin rule where the rate block ends and the counting stats begin.
   const edge = cols.map((c, i) => i > 0 && (c.asc == null) !== (cols[i - 1].asc == null));
@@ -1554,7 +1572,7 @@ async function renderTeamTab(view) {
     h("div", { class: "team-head", style: t.color ? `--tc:${t.color}` : null },
       h("h2", {}, h("a", { href: `https://mmolb.com/team/${tid}`, target: "_blank", rel: "noopener" },
         [t.league_emoji, t.emoji].filter(Boolean).join(""), " ", t.name))),
-    h("span", { class: "spacer" }), charts ? null : h("label", { class: "field" }, box, "Active Players Only")));
+    trophies(tid), h("span", { class: "spacer" }), charts ? null : h("label", { class: "field" }, box, "Active Players Only")));
   if (charts) { view.append(teamCharts(file, page)); drawCharts(); return; }
   view.append(teamTable("Batting", page.batting, file.cols.batting, activeOnly));
   view.append(teamTable("Pitching", page.pitching, file.cols.pitching, activeOnly));
