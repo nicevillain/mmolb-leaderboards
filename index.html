@@ -685,10 +685,27 @@ function gameLink(r, text) {
   return h("a", { class: "nm", href: `https://mmolb.com/watch/${r[6]}${q}`, target: "_blank", rel: "noopener",
     title: r[7] != null ? "Watch the moment" : "Watch the game" }, text);
 }
-function featCard(card) {
+function featCard(card, team = false) {
   const list = h("ol", { class: "rows" + (card.form === "log" ? " log" : "") });
-  card.top.forEach((r, i) => {
-    const p = state.data.players[r[0]];
+  card.top.forEach((r, i) => list.append(featRow(card, r, i + 1, team)));
+  if (!card.top.length) list.append(h("li", { class: "empty" }, isPast() ? "None this season." : "None yet this season."));
+  // A card's own note, and how many times this season: a log counts its rows; a tallied
+  // count card (`feats.TALLIED`) carries its `total` (owner).
+  const n = card.total != null ? card.total : card.form === "log" ? card.top.length : 0;
+  const sub = [card.note, n ? `${n.toLocaleString()} this season` : null]
+    .filter(Boolean).join(" · ");
+  const foot = card.more ? h("div", { class: "foot" }, h("span", {}, `+${card.more} more tied`), h("b", {}, "")) : null;
+  return h("article", { class: "card" }, h("h3", {}, card.label, sub ? h("small", {}, sub) : null), list,
+    team ? ownFeatRow(card) : null, foot);
+}
+// Team Feats (team_feats.py): the same row with a team id in the player's place. The
+// highlighted team, when the card's list misses it, gets its own row and rank from `rest`.
+function ownFeatRow(card) {
+  const i = hlTeam() ? card.rest.findIndex(r => r[0] === hlTeam()) : -1;
+  return i < 0 ? null : h("ol", { class: "rows own" }, featRow(card, card.rest[i], card.top.length + i + 1, true));
+}
+function featRow(card, r, rank, isTeam) {
+    const p = isTeam ? [null, null, r[0]] : state.data.players[r[0]];
     const team = teamLabel(p[2]);
     const opp = r[3] ? teamLabel(r[3]).text : "";
     let detail, val;
@@ -699,21 +716,13 @@ function featCard(card) {
     } else if (card.count) { val = r[1]; detail = ["latest ", gameLink(r, `Day ${r[2]}`)]; }
     else { val = r[1]; detail = [gameLink(r, `Day ${r[2]}`), opp ? ` vs ${opp}` : ""]; }
     const hit = isHit(p[2]);
-    list.append(h("li", { class: "row feat" + (hit ? " hit" : ""), style: team.color ? `--tc:${team.color}` : null },
-      h("span", { class: "rk" }, i + 1),
-      h("span", { class: "who", title: team.text ? `${p[1]} - ${team.text}` : p[1] },
-        h("span", {}, playerName(p[0], p[1]), team.text ? h("span", { class: "tm" }, team.text) : null),
+    return h("li", { class: "row feat" + (hit ? " hit" : ""), style: team.color ? `--tc:${team.color}` : null },
+      h("span", { class: "rk" }, rank),
+      h("span", { class: "who", title: isTeam ? team.text : team.text ? `${p[1]} - ${team.text}` : p[1] },
+        isTeam ? h("span", {}, teamName(p[2], team.text))
+          : h("span", {}, playerName(p[0], p[1]), team.text ? h("span", { class: "tm" }, team.text) : null),
         h("span", { class: "dt" }, detail)),
-      h("span", { class: "val" }, val)));
-  });
-  if (!card.top.length) list.append(h("li", { class: "empty" }, isPast() ? "None this season." : "None yet this season."));
-  // A card's own note, and how many times this season: a log counts its rows; a tallied
-  // count card (`feats.TALLIED`) carries its `total` (owner).
-  const n = card.total != null ? card.total : card.form === "log" ? card.top.length : 0;
-  const sub = [card.note, n ? `${n.toLocaleString()} this season` : null]
-    .filter(Boolean).join(" · ");
-  const foot = card.more ? h("div", { class: "foot" }, h("span", {}, `+${card.more} more tied`), h("b", {}, "")) : null;
-  return h("article", { class: "card" }, h("h3", {}, card.label, sub ? h("small", {}, sub) : null), list, foot);
+      h("span", { class: "val" }, val));
 }
 function anyCard(c, minVal, kind, qualText) { return c.form ? featCard(c) : playerCard(c, minVal, kind, qualText); }
 // A section's cards; Feats under the Greater team picker are that team's own cards.
@@ -798,7 +807,7 @@ function renderTeams(view) {
       onclick: () => { state.teamSection = s.key; store.set("team_section", s.key); render(); },
     }, s.title)));
   view.append(h("div", { class: "controls" }, chips));
-  view.append(titleRow(seasonTitle(boardTitle(sec.title)), daySub(tb.min)));
+  view.append(titleRow(seasonTitle(boardTitle(sec.title)), daySub(sec.min || tb.min)));
   view.append(teamsGrid(sec));
 }
 
@@ -825,6 +834,7 @@ function teamsGrid(sec) {
   const tb = state.data.teams_board;
   const grid = h("div", { class: "grid", id: "card-grid" });
   for (const card of sec.cards) {
+    if (card.form) { grid.append(featCard(card, true)); continue; }
     const list = h("ol", { class: "rows" });
     card.top.forEach((r, i) => list.append(teamRow(r[0], i + 1, r[1], card.fmt)));
     grid.append(h("article", { class: "card" }, h("h3", {}, card.label), list,
