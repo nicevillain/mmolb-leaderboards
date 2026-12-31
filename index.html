@@ -94,6 +94,7 @@ nav.tabs { display: flex; gap: 2px; overflow-x: auto; scrollbar-width: none; min
 .chip { font: 500 13px/1 var(--body); background: var(--surface); color: var(--muted);
   border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; cursor: pointer; }
 .chip:hover { color: var(--fg); }
+a.chip { text-decoration: none; }
 .chip[aria-pressed="true"] { color: var(--fg); background: var(--surface-2); border-color: var(--muted); }
 label.field { display: flex; align-items: center; gap: 8px; color: var(--fg); font-size: 13px; font-weight: 500; }
 select, input[type="search"] { font: 500 13px var(--body); color: var(--fg); background-color: var(--surface);
@@ -309,7 +310,7 @@ td.shade { color: #fff; font-weight: 600; }
 .team-side { display: grid; gap: 8px; justify-items: end; }
 .picks { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
 @media (max-width: 720px) { .team-row .team-side { order: -1; flex-basis: 100%; } .team-row .spacer { display: none; } .team-row .field { margin-left: auto; } }
-/* On a phone History drops under Roster and Charts, so the dropdowns stack beside them (owner). */
+/* On a phone the chips are two by two, History and MMOLB under Roster and Charts, so the dropdowns stack beside them (owner). */
 @media (max-width: 760px) {
   .ts-bar { flex-wrap: nowrap; align-items: stretch; gap: 10px; }
   .ts-bar .chips { display: grid; grid-template-columns: auto auto; gap: 8px 6px; align-content: space-between; justify-items: start; flex: none; }
@@ -322,8 +323,6 @@ td.shade { color: #fff; font-weight: 600; }
   box-shadow: inset 6px 0 0 var(--tc, transparent); }
 .team-head h2 { font-size: 22px; }
 .trophies { display: flex; flex-wrap: wrap; gap: 4px 16px; padding-left: 6px; font-size: 22px; font-weight: 600; white-space: nowrap; }
-.team-head h2 a { color: var(--fg); text-decoration: none; }
-.team-head h2 a:hover { text-decoration: underline; text-underline-offset: 3px; }
 table.tp { border-collapse: collapse; width: 100%; font-size: 13px; }
 table.tp th { font: 700 12.5px/1 var(--body); color: var(--fg); padding: 11px 8px; text-align: right;
   border-bottom: 1px solid var(--line); white-space: nowrap; background: var(--surface); }
@@ -510,10 +509,25 @@ function playerName(pid, name) {
              : h("span", { class: "nm" }, name);
 }
 
-// A team's label, linked to its MMOLB page when the id is known.
+const mmolbTeam = tid => `https://mmolb.com/team/${tid}`;
+
+// A team's label, linked to its Team Stats page (owner): the season on screen's, else the
+// current one, else the last it played. A team that left before the first season with Team
+// Stats (older Standings, All Time) has no page here and links to MMOLB.
 function teamName(tid, text) {
-  return tid ? h("a", { class: "nm", href: `https://mmolb.com/team/${tid}`, target: "_blank", rel: "noopener" }, text)
-             : h("span", { class: "nm" }, text);
+  if (!tid) return h("span", { class: "nm" }, text);
+  const n = teamSeason(tid);
+  if (n == null) return h("a", { class: "nm", href: mmolbTeam(tid), target: "_blank", rel: "noopener" }, text);
+  const s = n !== state.top.season ? `s${n}/` : "";
+  return h("a", { class: "nm", "data-team": tid, href: `#${s}${state.board === "gl" ? "gl" : "ll"}/team/${tid}` }, text);
+}
+function teamSeason(tid) {
+  const n = boardSeasons().includes(state.season) ? state.season : state.top.season;
+  if (state.board === "gl") return n;           // the 16 Greater teams play every season
+  // A past season not loaded yet: every team in its standings has a page.
+  const known = state.seasons[n]?.index.team_board;
+  if (!known || known[tid]) return n;
+  return state.top.team_board[tid] ? state.top.season : state.top.team_last?.[tid] ?? null;
 }
 
 // "Greater Batting Leaders", "Lesser Batting Leaders", "🔮 Psychic Batting Leaders".
@@ -926,10 +940,13 @@ async function loadBoard(key) {
 // files as they are opened.
 const isPast = () => state.index !== state.top;
 const boardSeasons = () => [state.top.season, ...(state.top.past?.seasons || [])];
-// "#s17/ll/teams"; the current season is left out, so older links keep working.
+// "#s17/ll/teams", "#gl/team/<team id>"; the current season is left out, so older links keep
+// working. The entry's saved scroll position stays with it.
 function setHash(board = state.board) {
   const s = state.season !== state.top.season ? `s${state.season}/` : "";
-  history.replaceState(null, "", `#${s}${board}/${state.tab}`);
+  const tid = state.tab !== "team" ? "" : board === "gl" ? state.tsGl
+    : state.index.team_board?.[state.llTeam] === board ? state.llTeam : "";
+  history.replaceState(history.state, "", `#${s}${board}/${state.tab}${tid ? "/" + tid : ""}`);
 }
 async function useSeason(n) {
   if (!state.seasons[n]) {
@@ -1531,6 +1548,7 @@ function setPageTeam(tid) {
   if (state.board === "gl") { state.tsGl = tid; store.set("ts_gl_team", tid); }
   else { state.llTeam = tid; store.set("ll_team", tid); state.tsLl = state.board; store.set("ts_ll_board", state.board); }
   state.tsBoard = state.board; store.set("ts_board", state.board);
+  setHash();
   render();
 }
 
@@ -1580,9 +1598,10 @@ async function renderTeamTab(view) {
   // The Roster / Charts chips sit above the team name with the dropdowns on their line (owner);
   // the checkbox is on the name's row.
   view.append(h("div", { class: "controls ts-bar" },
-    page && views.length > 1 ? h("div", { class: "chips", role: "group", "aria-label": "View" },
+    page ? h("div", { class: "chips", role: "group", "aria-label": "View" },
       views.map(([k, l]) => h("button", { class: "chip", "aria-pressed": String(shown === k),
-        onclick: () => { state.teamView = k; store.set("team_view", k); render(); } }, l))) : null,
+        onclick: () => { state.teamView = k; store.set("team_view", k); render(); } }, l)),
+      h("a", { class: "chip", href: mmolbTeam(tid), target: "_blank", rel: "noopener" }, "MMOLB🔗")) : null,
     h("span", { class: "spacer" }), h("div", { class: "picks" }, picks)));
   if (!page) {
     const b = state.data.board;
@@ -1597,8 +1616,7 @@ async function renderTeamTab(view) {
   // The fill hugs the name, above a minimum width.
   view.append(h("div", { class: "team-row" },
     h("div", { class: "team-head", style: t.color ? `--tc:${t.color}` : null },
-      h("h2", {}, h("a", { href: `https://mmolb.com/team/${tid}`, target: "_blank", rel: "noopener" },
-        [t.league_emoji, t.emoji].filter(Boolean).join(""), " ", t.name))),
+      h("h2", {}, [t.league_emoji, t.emoji].filter(Boolean).join(""), " ", t.name)),
     trophies(tid), h("span", { class: "spacer" }), shown !== "roster" ? null : h("label", { class: "field" }, box, "Active Players Only")));
   if (charts) { view.append(teamCharts(file, page)); drawCharts(); return; }
   if (shown === "history") { view.append(teamHistory(tid)); return; }
@@ -1730,6 +1748,59 @@ function teamCharts(file, page) {
 
 document.querySelectorAll(".tab").forEach(t => t.addEventListener("click", () => setTab(t.dataset.tab)));
 
+// Opens what the address names: "#ll-psychic/teams", "#gl/team/<team id>"; a past season comes
+// first ("#s17/ll/teams"). A bare tab ("#teams") is a pre-Lesser link and means the Greater
+// board. With no board named, `fallback`. A Lesser team opens on its own league's board.
+async function openHash(fallback) {
+  const parts = location.hash.slice(1).split("/");
+  const linked = /^s(\d+|all)$/.exec(parts[0])?.[1];
+  if (linked) parts.shift();
+  const [a, b, c] = parts, named = a === "gl" || a === "ll" || !!a?.startsWith("ll-");
+  if (named) { if (TABS.includes(b)) state.tab = b; }
+  else if (TABS.includes(a)) state.tab = a;
+  let board = named ? a : TABS.includes(a) ? "gl" : fallback;
+  const n = linked === "all" ? "all" : linked ? +linked : state.top.season;
+  const seasons = state.tab === "standings" ? state.top.standings.seasons : boardSeasons();
+  state.season = seasons.includes(n) ? n : state.top.season;
+  const known = k => state.index.boards.some(x => x.key === k);
+  // Standings reads only its own files, so it needs no other season's boards.
+  const need = state.tab !== "standings" ? state.season : known(board) ? state.index.season : state.top.season;
+  if (need !== state.index.season) {
+    if (!state.seasons[need]) $("#view").replaceChildren(h("div", { class: "state" }, "Loading leaderboards…"));
+    const season = state.season;
+    state.season = need;                        // useSeason checks the viewer is still on it
+    if (!await useSeason(need)) return;
+    state.season = season;
+  }
+  if (state.tab === "team" && c) {
+    if (board === "gl") { state.tsGl = c; store.set("ts_gl_team", c); }
+    else { state.llTeam = c; store.set("ll_team", c); board = state.index.team_board?.[c] || board; }
+  }
+  // A league this season did not have opens all the Lesser Leagues, and stays the pick.
+  if (!known(board)) {
+    if (board.startsWith("ll-") && state.top.boards.some(x => x.key === board)) state[state.tab === "team" ? "tsLl" : "llBoard"] = board;
+    board = known("ll") && board !== "gl" ? "ll" : "gl";
+  }
+  await setBoard(board, false);
+}
+// A team name's link is an ordinary "#..." address, so Back returns to where it was clicked:
+// that entry first takes the full address and the scroll position.
+document.addEventListener("click", e => {
+  if (!e.target.closest?.("a[data-team]")) return;
+  setHash();
+  history.replaceState({ y: window.scrollY }, "");
+});
+addEventListener("hashchange", async () => {
+  if (!state.data || location.hash.startsWith("#fn")) return;
+  const at = location.hash;
+  try { await openHash(state.board); }
+  catch (e) {
+    $("#view").replaceChildren(h("div", { class: "state err" }, `Couldn't load the leaderboards: ${e.message}.`));
+    return;
+  }
+  if (location.hash === at) window.scrollTo(0, history.state?.y || 0);
+});
+
 async function load() {
   try {
     const res = await fetch("index.json?v=" + Date.now(), { cache: "no-store" });
@@ -1755,28 +1826,9 @@ async function load() {
     if (known(store.get("ts_ll_board"))) state.tsLl = store.get("ts_ll_board");
     const savedLl = store.get("ll_board");
     if (known(savedLl)) state.llBoard = savedLl;
-    // A link names the board and tab ("#ll-psychic/teams"); a bare tab ("#teams") is a
-    // pre-Lesser link and means the Greater board. Otherwise the viewer's last board.
-    // A past season comes first ("#s17/ll/teams").
-    const parts = location.hash.slice(1).split("/");
-    const linked = /^s(\d+|all)$/.exec(parts[0])?.[1];
-    if (linked) parts.shift();
-    const [a, b, c] = parts;
-    if (b === "team" && c) { if (known(a) && a !== "gl") state.llTeam = c; else state.tsGl = c; }
-    let board = known(store.get("board")) ? store.get("board") : "gl";
-    state.mainBoard = board;
-    if (known(a)) { board = a; if (TABS.includes(b)) state.tab = b; }
-    else if (TABS.includes(a)) { board = "gl"; state.tab = a; }
-    if (linked) {
-      const n = linked === "all" ? "all" : +linked;
-      if (state.tab === "standings" ? index.standings.seasons.includes(n) : boardSeasons().includes(n)) state.season = n;
-      if (state.tab !== "standings" && n === state.season && n !== index.season) {
-        if (board !== "gl") { if (state.tab === "team") state.tsLl = board; else state.llBoard = board; }
-        if (!await useSeason(n)) return;
-        if (!state.index.boards.some(x => x.key === board)) board = "ll";
-      }
-    }
-    await setBoard(board, false);
+    // With no board in the address, the viewer's last one.
+    state.mainBoard = known(store.get("board")) ? store.get("board") : "gl";
+    await openHash(state.mainBoard);
   } catch (e) {
     $("#view").replaceChildren(h("div", { class: "state err" },
       `Couldn't load the leaderboards: ${e.message}. Refresh the page to try again.`));
