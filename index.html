@@ -279,6 +279,8 @@ table.st .l { text-align: left; }
 .st-hist { width: min(100%, 760px); }
 /* On a phone the table scrolls sideways rather than cutting the name to nothing. */
 .st-hist th.l { min-width: 180px; }
+/* 1️⃣ starts with a plain digit, which the text font would draw: ask for the emoji font first. */
+.st-hist td.emo { font-family: "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", var(--body); font-variant-numeric: normal; }
 table.st td.rk { width: 1%; padding-right: 4px; }
 /* The team cell carries the team colour, as the leader rows do. */
 table.st td.tmc { background: color-mix(in oklab, var(--tc, var(--surface)) 36%, var(--surface));
@@ -307,6 +309,13 @@ td.shade { color: #fff; font-weight: 600; }
 .team-side { display: grid; gap: 8px; justify-items: end; }
 .picks { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
 @media (max-width: 720px) { .team-row .team-side { order: -1; flex-basis: 100%; } .team-row .spacer { display: none; } .team-row .field { margin-left: auto; } }
+/* On a phone History drops under Roster and Charts, so the dropdowns stack beside them (owner). */
+@media (max-width: 760px) {
+  .ts-bar { flex-wrap: nowrap; align-items: stretch; gap: 10px; }
+  .ts-bar .chips { display: grid; grid-template-columns: auto auto; gap: 8px 6px; align-content: space-between; justify-items: start; flex: none; }
+  .ts-bar .spacer { display: none; }
+  .ts-bar .picks { flex: 1 1 0; min-width: 0; flex-flow: column nowrap; align-items: flex-end; justify-content: space-between; }
+}
 .team-head { display: inline-flex; align-items: center; min-width: min(100%, 380px); border-radius: 10px;
   padding: 12px 18px 12px 20px; border: 1px solid var(--line);
   background: color-mix(in oklab, var(--tc, var(--surface)) 36%, var(--surface));
@@ -1279,7 +1288,7 @@ function standingsBody(st) {
     const num0 = (label, k) => ({ label, cell: r => ({ text: r[k] }), sort: r => r[k] });
     body.append(h("div", { class: "tbl st-std" }, stTable(st.postseason, [teamCol(st),
       rec("Series", "sw", "sl"), rec("Games", "w", "l"),
-      num0("🏆", "titles"), num0("1️⃣🔒", "pennants"), num0("⬆️", "made")], () => "", true)));
+      num0("🏆", "titles"), num0("1️⃣", "pennants"), num0("⬆️", "made")], () => "", true)));
     return body;
   }
   if (state.board === "gl") {
@@ -1565,12 +1574,12 @@ async function renderTeamTab(view) {
   }
   const page = file.teams[tid];
   const views = [["roster", "Roster"], page?.games?.length ? ["charts", "Charts"] : null,
-    key !== "gl" && state.top.history ? ["history", "History"] : null].filter(Boolean);
+    state.top.history ? ["history", "History"] : null].filter(Boolean);
   const shown = views.some(v => v[0] === state.teamView) ? state.teamView : "roster";
   const charts = shown === "charts";
   // The Roster / Charts chips sit above the team name with the dropdowns on their line (owner);
   // the checkbox is on the name's row.
-  view.append(h("div", { class: "controls" },
+  view.append(h("div", { class: "controls ts-bar" },
     page && views.length > 1 ? h("div", { class: "chips", role: "group", "aria-label": "View" },
       views.map(([k, l]) => h("button", { class: "chip", "aria-pressed": String(shown === k),
         onclick: () => { state.teamView = k; store.set("team_view", k); render(); } }, l))) : null,
@@ -1602,26 +1611,30 @@ async function renderTeamTab(view) {
     h("p", { class: "legend" }, `Percentiles among qualified players from all ${room} League teams; Team Total among qualified teams. Hover for percentile and rank (if qualified).`)));
 }
 
-// The History view (owner): a row per season the team played in a Lesser League, up to the
-// season on screen, from standings_web.py `ll_history`.
-const KUMITE_ROUND = { 0: "Play-In", 1: "🥇", 2: "🥈", 4: "🥉", 8: "Quarters" };
+// The History view (owner): a row per season the team played, up to the season on screen, from
+// standings_web.py `ll_history` / `gl_history`. Per room: the league and place headings, the
+// marks for a place, and the rounds (Kumite; Greater postseason). A Greater 🏆 is a Greatest
+// Series, so a division won has the All Time table's sign instead.
+const HISTORY = {
+  ll: { lg: "LL", place: "LL Rk", seed: "Seed", round: "Kumite", marks: { win: "🏆", up: "⬆️" }, rounds: { 0: "Play-In", 1: "🥇", 2: "🥈", 4: "🥉", 8: "Quarters" } },
+  gl: { lg: "Div", place: "Div Rk", seed: "Ovr Rk", round: "Postseason", marks: { win: "1️⃣" }, rounds: { 1: "🏆 Champs", 2: "Finals", 4: "Division", 8: "Wildcard" } } };
 const histories = {};
 function teamHistory(tid) {
   const path = state.top.history.replace("{shard}", tid.slice(-1));
-  const box = h("div", { class: "tbl st-hist" });
+  const box = h("div", { class: "tbl st-hist" }), kind = HISTORY[state.board === "gl" ? "gl" : "ll"];
   const draw = file => {
     const rows = (file[tid] || []).filter(r => r[0] <= state.index.season);
     const th = (label, l) => h("th", { class: l ? "l" : null, scope: "col" }, label);
     box.replaceChildren(h("table", { class: "st" },
-      h("thead", {}, h("tr", {}, th("S"), th("LL"), th("Name", true), th("W-L"), th("RD"), th("LL Place"), th("Seed"), th("Round"))),
+      h("thead", {}, h("tr", {}, th("S"), th(kind.lg), th("Name", true), th("W-L"), th("RD"), th(kind.place), th(kind.seed), th(kind.round))),
       h("tbody", {}, rows.map(([n, lg, emoji, name, color, w, l, rd, place, mark, seed, out]) => {
         const text = [emoji, name].filter(Boolean).join(" ");
         return h("tr", {}, h("td", {}, n), h("td", {}, lg),
           h("td", { class: "l tmc", style: color ? `--tc:${color}` : null, title: text }, text),
           h("td", {}, `${w}-${l}`), h("td", {}, signed(rd)),
-          h("td", {}, { win: "🏆", up: "⬆️" }[mark] || ordinal(place)),
+          h("td", { class: kind.marks[mark] ? "emo" : null }, kind.marks[mark] || ordinal(place)),
           h("td", {}, seed == null ? "—" : ordinal(seed)),
-          h("td", {}, out == null ? "—" : KUMITE_ROUND[out] || `Round of ${out}`)); }))));
+          h("td", {}, out == null ? "—" : kind.rounds[out] || `Rd of ${out}`)); }))));
   };
   if (histories[path]) draw(histories[path]);
   else {
