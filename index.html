@@ -1585,6 +1585,9 @@ async function renderTeamTab(view) {
 
 // The Charts view: a game log is [day, opponent, runs for, runs against, W, L, run
 // differential], the last three running totals (team_pages_web.py `_game_log`).
+// The axis is always the whole season (owner), so a bar is as wide on day 10 as on day 240. A
+// team plays once every two days, so each two-day slot is a bar; two games in one slot share it.
+const SEASON_DAYS = 240;
 let chartDraw = null;
 function drawCharts() { chartDraw?.(); }
 addEventListener("resize", drawCharts);
@@ -1610,26 +1613,29 @@ function teamCharts(file, page) {
     return `Day ${d}: ${won ? "W" : "L"} ${rs}-${ra}${pen.measureText(vs).width > 270 ? " " : "\n"}${vs}\n` +
       `${w}-${l}, RD ${signed(rd)} (${Math.abs(run)} ${won ? "W" : "L"} streak)`;
   });
+  const slotOf = d => Math.floor((d - 1) / 2), inSlot = {};
+  const place = games.map(([d]) => [slotOf(d), (inSlot[slotOf(d)] = (inSlot[slotOf(d)] || 0) + 1) - 1]);
   const chart = (title, vals) => {
     const box = h("section", { class: "chart div-block" }, h("h3", {}, title));
     const draw = () => {
-      const W = Math.max(280, box.clientWidth), H = W < 560 ? 220 : 300, L = 42, R = 10, T = 14, B = 28;
+      const W = Math.max(280, box.clientWidth), H = W < 560 ? 220 : 300, L = 42, R = 14, T = 14, B = 28;
       const lo = Math.min(0, ...vals), hi = Math.max(0, ...vals);
       const step = [1, 2, 5, 10, 20, 25, 50, 100, 200, 250, 500].find(x => (hi - lo) / x <= 6) || 1000;
       const y0 = Math.floor(lo / step) * step, y1 = Math.max(y0 + step, Math.ceil(hi / step) * step);
-      const y = v => T + (y1 - v) / (y1 - y0) * (H - T - B), bw = (W - L - R) / vals.length;
+      const y = v => T + (y1 - v) / (y1 - y0) * (H - T - B), slot = (W - L - R) / (SEASON_DAYS / 2);
+      const bars = place.map(([k, n]) => { const w = slot / inSlot[k]; return { x: L + k * slot + n * w, w }; });
       const svg = s("svg", { viewBox: `0 0 ${W} ${H}`, height: H, role: "img", "aria-label": `${title}, game by game` });
       for (let v = y0; v <= y1; v += step) {
         svg.append(s("line", { class: "gl", x1: L, x2: W - R, y1: y(v), y2: y(v) }),
           s("text", { x: L - 7, y: y(v) + 4, "text-anchor": "end" }, v));
       }
-      vals.forEach((v, i) => { if (v) svg.append(s("rect", { class: v > 0 ? "up" : "dn", x: L + i * bw, width: bw + .3,
+      vals.forEach((v, i) => { if (v) svg.append(s("rect", { class: v > 0 ? "up" : "dn", x: bars[i].x, width: bars[i].w + .3,
         y: Math.min(y(v), y(0)), height: Math.abs(y(v) - y(0)) })); });
       svg.append(s("line", { class: "zero", x1: L, x2: W - R, y1: y(0), y2: y(0) }));
-      const every = Math.max(1, Math.ceil(vals.length / Math.floor((W - L - R) / 48)));
-      games.forEach((g, i) => { if (i % every === 0) svg.append(
-        s("text", { x: L + (i + .5) * bw, y: H - 9, "text-anchor": "middle" }, g[0])); });
-      vals.forEach((v, i) => svg.append(s("rect", { class: "hot", x: L + i * bw, width: bw, y: T, height: H - T - B, "data-tip": tips[i] })));
+      const every = W < 560 ? 40 : 20;
+      for (let d = every; d <= SEASON_DAYS; d += every) svg.append(
+        s("text", { x: L + (slotOf(d) + .5) * slot, y: H - 9, "text-anchor": "middle" }, d));
+      vals.forEach((v, i) => svg.append(s("rect", { class: "hot", x: bars[i].x, width: bars[i].w, y: T, height: H - T - B, "data-tip": tips[i] })));
       box.querySelector("svg")?.remove();
       box.append(svg);
     };
