@@ -707,7 +707,7 @@ function featCard(card, team = false) {
 // Team Feats (team_feats.py): the same row with a team id in the player's place. The
 // highlighted team, when the card's list misses it, gets its own row and rank from `rest`.
 function ownFeatRow(card) {
-  const i = hlTeam() ? card.rest.findIndex(r => r[0] === hlTeam()) : -1;
+  const i = hlTeam() && card.rest ? card.rest.findIndex(r => r[0] === hlTeam()) : -1;
   return i < 0 ? null : h("ol", { class: "rows own" }, featRow(card, card.rest[i], card.top.length + i + 1, true));
 }
 function featRow(card, r, rank, isTeam) {
@@ -734,6 +734,16 @@ function anyCard(c, minVal, kind, qualText) { return c.form ? featCard(c) : play
 // A section's cards; Feats under the Greater team picker are that team's own cards.
 function sectionCards(sec) {
   return sec.key === "feats" && glTeam() ? state.data.team_feats[glTeam()] : sec.cards;
+}
+
+// The section's cards drawn. The published lists are in hand; another Min or a team pick needs
+// the full ones.
+function leaderCards(sec, kind) {
+  if (sec.part && (glTeam() || (kind && state.min !== defaultMin(kind)))) {
+    wantLists(sec);
+    return [h("div", { class: "state", style: "grid-column:1/-1" }, "Loading the full list…")];
+  }
+  return sectionCards(sec).map(c => anyCard(c, state.min, kind, sec.min));
 }
 
 function summaryFoot(card, qualText) {
@@ -775,7 +785,7 @@ function renderLeaders(view) {
   view.append(titleRow(seasonTitle(boardTitle(sec.title)), daySub(sec.min)));
   const grid = h("div", { class: "grid", id: "card-grid" });
   state.fns = sectionFootnotes(sectionCards(sec));
-  sectionCards(sec).forEach(c => grid.append(anyCard(c, state.min, kind, sec.min)));
+  grid.append(...leaderCards(sec, kind));
   view.append(grid, footnoteList());
 }
 
@@ -786,7 +796,7 @@ function renderGridOnly() {
     if (!grid) return;
     const sec = currentSection(), kind = qualKind(sec);
     state.fns = sectionFootnotes(sectionCards(sec));
-    grid.replaceChildren(...sectionCards(sec).map(c => anyCard(c, state.min, kind, sec.min)));
+    grid.replaceChildren(...leaderCards(sec, kind));
     $("#fnotes")?.replaceWith(footnoteList());
   } else if (state.tab === "teams") {
     $("#card-grid")?.replaceWith(teamsGrid(currentTeamSection()));
@@ -838,6 +848,7 @@ function ownTeamRow(card, tb) {
 
 function teamsGrid(sec) {
   const tb = state.data.teams_board;
+  if (hlTeam()) wantLists(sec);                 // the picked team's own row, when off the card
   const grid = h("div", { class: "grid", id: "card-grid" });
   for (const card of sec.cards) {
     if (card.form) { grid.append(featCard(card, true)); continue; }
@@ -959,11 +970,43 @@ async function loadBoard(key) {
   if (boards[key]) return boards[key];
   const entry = state.index.boards.find(b => b.key === key);
   if (!entry) throw new Error(`no board named ${key}`);
-  const res = await fetch(`${entry.file}?v=${encodeURIComponent(state.index.generated_at)}`);
-  if (!res.ok) throw new Error(`the ${entry.name} data file answered ${res.status}`);
-  const data = await res.json();
+  const data = entry.part ? await readPart(entry.file, entry.part) : await loadJson(entry.file);
   if (data.schema !== 2) throw new Error(`unexpected data version ${data.schema}`);
+  data.file = entry.file;
   return (boards[key] = data);
+}
+
+// A past season's files are packed (web_pack.py): one file holds gzipped parts end to end, and
+// only the part needed is asked for (owner). A server that ignores the range sends the whole file.
+async function readPart(path, [at, len]) {
+  const res = await fetch(`${path}?v=${encodeURIComponent(state.index.generated_at)}`,
+    { headers: { Range: `bytes=${at}-${at + len - 1}` } });
+  if (!res.ok) throw new Error(`${path} answered ${res.status}`);
+  let bytes = await res.arrayBuffer();
+  if (res.status !== 206) bytes = bytes.slice(at, at + len);
+  return new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream("gzip"))).json();
+}
+
+// A section's lists past its visible rows (`part`), fetched the first time a Min or team pick
+// needs them; the cards are then redrawn.
+async function wantLists(sec) {
+  if (!sec.part || sec.loading) return;
+  const data = state.data;
+  sec.loading = true;
+  try {
+    const more = await readPart(data.file, sec.part);
+    for (const field of ["pool", "rest"])
+      for (const [i, rows] of Object.entries(more[field] || {})) sec.cards[i][field] = rows;
+    Object.assign(data.players, more.players);
+    if (more.ids) data.teams_board.ids = more.ids;
+    delete sec.part;
+    if (state.data === data) renderGridOnly();
+  } catch (e) {
+    const grid = $("#card-grid");
+    if (state.data !== data || !grid) return;
+    grid.querySelectorAll(".state").forEach(x => x.remove());
+    grid.prepend(h("div", { class: "state err", style: "grid-column:1/-1" }, `Couldn't load the full list: ${e.message}.`));
+  } finally { sec.loading = false; }
 }
 
 // ── seasons ── A past season is loaded only when picked (owner): its own index, then its
@@ -1643,13 +1686,24 @@ async function renderTeamTab(view) {
   const teamFiles = state.teamFiles;
   if (!teamFiles[key]) {
     view.append(h("div", { class: "state" }, "Loading the teams…"));
-    try { teamFiles[key] = await loadJson(`${state.index.team_pages}${key}.json`); }
+    const part = state.index.team_parts?.[key];
+    try { teamFiles[key] = await (part ? readPart(`${state.index.team_pages}${key}.bin`, part)
+      : loadJson(`${state.index.team_pages}${key}.json`)); }
     catch (e) { view.replaceChildren(h("div", { class: "state err" }, `Couldn't load the team pages: ${e.message}.`)); return; }
     if (state.tab === "team" && state.board === key && state.teamFiles === teamFiles) render();   // draw once, with everything loaded
     return;
   }
   const file = teamFiles[key];
   const tid = pageTeam(file);
+  // In a past season the file names the league's teams; the picked team's page is its own part.
+  if (file.teams[tid]?.part) {
+    const page = file.teams[tid];
+    view.append(h("div", { class: "state" }, "Loading the team…"));
+    try { Object.assign(page, await readPart(`${state.index.team_pages}${key}.bin`, page.part)); delete page.part; }
+    catch (e) { view.replaceChildren(h("div", { class: "state err" }, `Couldn't load the team: ${e.message}.`)); return; }
+    if (state.tab === "team" && state.teamFiles === teamFiles && state.board === key && pageTeam(file) === tid) render();
+    return;
+  }
   const byName = Object.entries(file.teams).sort((a, b) => a[1].team.name.localeCompare(b[1].team.name));
   // The team pick is this tab's own, never the other tabs' (owner). Lesser has the room
   // dropdown first, to pick the league.
