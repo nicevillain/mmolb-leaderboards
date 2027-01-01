@@ -615,9 +615,15 @@ function daySub(min) {
 // The highlight dropdowns. Greater has ONE: its room dropdown picks the GL team, which
 // narrows Players and highlights everywhere else, so a second team picker beside it was
 // redundant (owner, 2026-12-24). Lesser keeps Highlight a team beside its league picker.
+// A Lesser board's `teams` also names the opponents its Feats rows cite, who can be from
+// another league (interleague days), so the picker asks the index who plays here.
+function onBoard(tid) {
+  const lg = (state.index.team_board || {})[tid];
+  return !!state.data.teams[tid] && (state.data.board.kind === "ll_one" ? lg === state.board : !!lg);
+}
 function searchBox() {
   if (state.board === "gl") { const room = roomPick(); return [h("div", { class: "hl" }, room)]; }
-  const teams = Object.keys(state.data.teams)
+  const teams = Object.keys(state.data.teams).filter(onBoard)
     .map(tid => ({ tid, label: teamLabel(tid).text, name: state.data.teams[tid].name }))
     .sort((a, b) => a.name.localeCompare(b.name));
   const pick = h("select", { id: "team-pick", "aria-label": "Highlight a team" },
@@ -1019,7 +1025,7 @@ async function setBoard(key, push = true) {
     state.data = data;
     state.board = key;
     state.min = null;                           // each board has its own qualifying bar
-    if (state.team && !data.teams[state.team]) state.team = "";  // a team not on this board
+    if (state.team && !onBoard(state.team)) state.team = "";  // a team not on this board
     if (state.tab === "team") {
       state.tsBoard = key; store.set("ts_board", key);
       if (key !== "gl") { state.tsLl = key; store.set("ts_ll_board", key); }
