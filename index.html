@@ -1012,7 +1012,9 @@ async function wantLists(sec) {
 // ── seasons ── A past season is loaded only when picked (owner): its own index, then its
 // files as they are opened.
 const isPast = () => state.index !== state.top;
-const boardSeasons = () => [state.top.season, ...(state.top.past?.seasons || [])];
+// On a Lesser board, a season with Greater pages only (`gl_only`) is not offered (owner).
+const boardSeasons = (lesser = state.board !== "gl") => [state.top.season, ...(state.top.past?.seasons || [])
+  .filter(n => !lesser || !state.top.past.gl_only?.includes(n))];
 // "#s17/ll/teams", "#gl/team/<team id>", "#gl/team/<team id>/history"; the current season is left out, so older links keep
 // working. The entry's saved scroll position stays with it.
 function setHash(board = state.board) {
@@ -1887,7 +1889,7 @@ async function openHash(fallback) {
   else if (TABS.includes(a)) state.tab = a;
   let board = named ? a : TABS.includes(a) ? "gl" : fallback;
   const n = linked === "all" ? "all" : linked ? +linked : state.top.season;
-  const seasons = state.tab === "standings" ? state.top.standings.seasons : boardSeasons();
+  const seasons = state.tab === "standings" ? state.top.standings.seasons : boardSeasons(board !== "gl");
   state.season = seasons.includes(n) ? n : state.top.season;
   const known = k => state.index.boards.some(x => x.key === k);
   // Standings reads only its own files, so it needs no other season's boards.
