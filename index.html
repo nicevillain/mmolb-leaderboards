@@ -194,6 +194,8 @@ a.nm:hover { text-decoration: underline; text-underline-offset: 2px; }
 .foot b { color: var(--fg); font-weight: 500; text-align: right; }
 
 /* SuperStar rosters */
+.ss-games { display: grid; gap: 22px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 340px)); }
+.ss-games .bk-games { padding-left: 12px; }
 /* Columns stop at 560px so a lone roster (a Lesser board) keeps its stats near its names. */
 .divs { display: grid; gap: 22px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 440px), 560px)); }
 .divs.show-alts { grid-template-columns: 1fr; }
@@ -608,9 +610,9 @@ function titleRow(title, ...extra) {
 }
 // Every board's title and subtitle follow Kumite Seeding's (owner): the season joins the title
 // once it is over, and the subtitle is the day, then the qualifying bar.
-function seasonTitle(title) { return isPast() ? `${title} - Season ${state.index.season}` : title; }
+function seasonTitle(title) { return isAll() ? `${title} - All-Time` : isPast() ? `${title} - Season ${state.index.season}` : title; }
 function daySub(min) {
-  return h("span", { class: "min" }, [isPast() ? "Final Stats" : `Day ${state.data.last_day}`, min].filter(Boolean).join(" · "));
+  return h("span", { class: "min" }, [isAll() ? state.index.days : isPast() ? "Final Stats" : `Day ${state.data.last_day}`, min].filter(Boolean).join(" · "));
 }
 // The highlight dropdowns. Greater has ONE: its room dropdown picks the GL team, which
 // narrows Players and highlights everywhere else, so a second team picker beside it was
@@ -694,11 +696,11 @@ function gameLink(r, text) {
 function featCard(card, team = false) {
   const list = h("ol", { class: "rows" + (card.form === "log" ? " log" : "") });
   card.top.forEach((r, i) => list.append(featRow(card, r, i + 1, team)));
-  if (!card.top.length) list.append(h("li", { class: "empty" }, isPast() ? "None this season." : "None yet this season."));
+  if (!card.top.length) list.append(h("li", { class: "empty" }, isAll() ? "None yet." : isPast() ? "None this season." : "None yet this season."));
   // A card's own note, and how many times this season: a log counts its rows; a tallied
   // count card (`feats.TALLIED`) carries its `total` (owner).
   const n = card.total != null ? card.total : card.form === "log" ? card.top.length : 0;
-  const sub = [card.note, n ? `${n.toLocaleString()} this season` : null]
+  const sub = [card.note, n ? `${n.toLocaleString()} ${isAll() ? "all time" : "this season"}` : null]
     .filter(Boolean).join(" · ");
   const foot = card.more ? h("div", { class: "foot" }, h("span", {}, `+${card.more} more tied`), h("b", {}, "")) : null;
   return h("article", { class: "card" }, h("h3", {}, card.label, sub ? h("small", {}, sub) : null), list,
@@ -714,13 +716,14 @@ function featRow(card, r, rank, isTeam) {
     const p = isTeam ? [null, null, r[0]] : state.data.players[r[0]];
     const team = teamLabel(p[2]);
     const opp = r[3] ? teamLabel(r[3]).text : "";
+    const s = r[8] == null ? "" : `S${r[8]} `;    // All Time rows name the season
     let detail, val;
-    if (card.form === "log") { val = gameLink(r, `Day ${r[2]}`); detail = opp ? `vs ${opp}` : ""; }
+    if (card.form === "log") { val = gameLink(r, `${s}Day ${r[2]}`); detail = opp ? `vs ${opp}` : ""; }
     else if (card.form === "streak") {
       val = r[1];
-      detail = [r[2] === r[4] ? `Day ${r[2]}` : `Days ${r[2]}–${r[4]}`, r[5] ? h("b", {}, " · active") : null];
-    } else if (card.count) { val = r[1]; detail = ["latest ", gameLink(r, `Day ${r[2]}`)]; }
-    else { val = r[1]; detail = [gameLink(r, `Day ${r[2]}`), opp ? ` vs ${opp}` : ""]; }
+      detail = [s + (r[2] === r[4] ? `Day ${r[2]}` : `Days ${r[2]}–${r[4]}`), r[5] ? h("b", {}, " · active") : null];
+    } else if (card.count) { val = r[1]; detail = ["latest ", gameLink(r, `${s}Day ${r[2]}`)]; }
+    else { val = r[1]; detail = [gameLink(r, `${s}Day ${r[2]}`), opp ? ` vs ${opp}` : ""]; }
     const hit = isHit(p[2]);
     return h("li", { class: "row feat" + (hit ? " hit" : ""), style: team.color ? `--tc:${team.color}` : null },
       h("span", { class: "rk" }, rank),
@@ -873,10 +876,16 @@ function slotCell(e, cls = "") {
       h("span", { class: "st" }, h("b", {}, e.value), " " + e.stat)));
 }
 
-function renderSuperstar(view) {
+// The rosters that played in the Superstar Break, or the full season's (owner: a checkbox, off
+// by default). Before the Break, and on All Time, there is one list.
+function superstarPick() {
   const ss = state.data.superstar;
+  return ss.break && !state.ssFull ? ss.break : ss;
+}
+function renderSuperstar(view) {
+  const ss = superstarPick();
   // The dropdowns share the heading's line; the qualifying bar is in the legend (owner).
-  view.append(titleRow(seasonTitle(superstarName()), daySub()));
+  view.append(titleRow(seasonTitle(superstarName()), ss.day ? h("span", { class: "min" }, `Day ${ss.day}`) : daySub()));
   view.append(superstarDivs());
   // The tie-breaks are the roster builder's (`_BAT_TIEBREAK` / `_PIT_TIEBREAK`).
   view.append(h("p", { class: "legend" },
@@ -884,6 +893,17 @@ function renderSuperstar(view) {
     "* indicates a tie. Ties between batters are decided by batting average or fewest plate " +
     "appearances; ties between pitchers are decided by ERA or WHIP. " +
     `Current rate mins are ${ss.min}.`));
+  const games = state.data.superstar.games;
+  if (games?.length) view.append(h("div", { class: "ss-games" }, games.map(superstarGame)));
+}
+// The Break's two games (owner), drawn as a postseason series is.
+function superstarGame(g) {
+  const top = Math.max(...g.teams.map(t => t.score));
+  return h("section", { class: "div-block" },
+    h("h3", {}, g.kind === "derby" ? "Home Run Derby" : "SuperStar Game"),
+    h("div", { class: "bk" }, g.teams.map(t => h("div", { class: "bk-line" + (t.score < top ? " lost" : "") },
+      h("div", { class: "bk-team" }, h("span", { class: "nm" }, `${t.emoji} ${t.name}`), h("span", { class: "w" }, t.score)))),
+    h("div", { class: "bk-games" }, h("a", { href: `https://mmolb.com/watch/${g.id}`, target: "_blank", rel: "noopener" }, "Box score"))));
 }
 
 // 2nd–4th alternates: shown by default on the Lesser rosters, hidden on the Greater (owner,
@@ -894,7 +914,7 @@ function altsOn() { return state.alts[altsRoom()] ?? altsRoom() === "ll"; }
 function superstarName() { return state.board === "gl" ? "SuperStar Rosters" : "LesserStar Rosters"; }
 
 function superstarDivs() {
-  const ss = state.data.superstar;
+  const ss = superstarPick();
   const on = altsOn();
   const wrap = h("div", { class: "divs" + (altsOn() ? " show-alts" : ""), id: "ss-divs" });
   ss.divisions.forEach((d, di) => {
@@ -914,11 +934,13 @@ function superstarDivs() {
     // The 2nd–4th toggle rides the first division's heading row (owner, 2026-12-24).
     const toggle = di ? null : h("button", { class: "toggle", onclick: () => { state.alts[altsRoom()] = !on; render(); } },
       on ? "Hide 2nd–4th" : "Show 2nd–4th");
+    const full = di || !state.data.superstar.break ? null : h("label", { class: "field" },
+      h("input", { type: "checkbox", checked: !!state.ssFull, onchange: e => { state.ssFull = e.target.checked; render(); } }), "Full Season");
     wrap.append(h("section", { class: "div-block" },
       // Greater divisions are named plainly (owner); a Lesser roster keeps its league emoji.
       h("div", { class: "div-head" },
         h("h3", {}, [state.board === "gl" ? null : d.emoji, d.title].filter(Boolean).join(" ")),
-        toggle ? h("span", { class: "spacer" }) : null, toggle),
+        toggle ? h("span", { class: "spacer" }) : null, full, toggle),
       h("div", { class: "tbl" }, table)));
   });
   return wrap;
@@ -1014,7 +1036,9 @@ async function wantLists(sec) {
 const isPast = () => state.index !== state.top;
 // On a Lesser board, a season with Greater pages only (`gl_only`) is not offered (owner).
 const boardSeasons = (lesser = state.board !== "gl") => [state.top.season, ...(state.top.past?.seasons || [])
-  .filter(n => !lesser || !state.top.past.gl_only?.includes(n))];
+  .filter(n => !lesser || !state.top.past.gl_only?.includes(n)), ...(state.top.past?.all ? ["all"] : [])];
+// All Time is loaded as a past season is, under "all" (all_time.py).
+const isAll = () => state.index.season === "all";
 // "#s17/ll/teams", "#gl/team/<team id>", "#gl/team/<team id>/history"; the current season is left out, so older links keep
 // working. The entry's saved scroll position stays with it.
 function setHash(board = state.board) {
@@ -1051,7 +1075,7 @@ async function openSeason(n, from) {
   try { if (!await useSeason(n)) return; }
   catch (e) {
     state.season = state.index.season;
-    $("#view").replaceChildren(h("div", { class: "state err" }, `Couldn't load Season ${n}: ${e.message}.`));
+    $("#view").replaceChildren(h("div", { class: "state err" }, `Couldn't load ${n === "all" ? "All Time" : `Season ${n}`}: ${e.message}.`));
     return;
   }
   return setBoard(boardFor(state.tab, from, true));
@@ -1244,27 +1268,8 @@ const FIT_CAP = { one: 850, side: 650 };
 const FIT_MIN_COL = 380;
 const ST_STD = 630;                             // .st-std's width
 function fitTables() {
-  // A picked league's table, and the All Time postseason: # and Team stay put while the rest scrolls (owner). RD to Away (.eq)
-  // share the widest one's width (owner). Where every column fits beside a readable name nothing
-  // scrolls; else Team takes what # and three stats columns leave of the room (owner).
-  for (const box of document.querySelectorAll(".st-more")) {
-    const room = box.parentElement.clientWidth, edge = box.offsetWidth - box.clientWidth;
-    const ths = [...box.querySelectorAll("th")], eq = ths.filter(th => th.classList.contains("eq"));
-    const wide = th => Math.ceil(th.getBoundingClientRect().width);
-    eq.forEach(th => { th.style.minWidth = ""; });
-    const each = Math.max(...eq.map(wide)), rank = wide(ths[0]);
-    const stats = ths.slice(2).map(th => eq.includes(th) ? each : wide(th));
-    const sum = ns => ns.reduce((n, w) => n + w, 0), all = sum(stats);
-    const three = Math.max(...stats.slice(2).map((_, i) => sum(stats.slice(i, i + 3))));
-    const usual = ST_STD - edge - rank - sum(stats.filter((_, i) => !ths[i + 2].classList.contains("more")));
-    const left = room - edge - rank;
-    const team = Math.min(usual, left - all >= 160 ? left - all : Math.max(left - three, 60));
-    eq.forEach(th => { th.style.minWidth = each + "px"; });
-    box.style.width = Math.min(room, rank + team + all + edge) + "px";
-    box.querySelector("table").style.width = rank + team + all + "px";
-    // Where # really ends, so nothing shows between it and Team.
-    box.style.setProperty("--rk", ths[0].getBoundingClientRect().width + "px");
-  }
+  const mores = [...document.querySelectorAll(".st-more")];
+  mores.forEach(box => { box.style.width = box.querySelector("table").style.width = ""; });
   for (const grp of document.querySelectorAll(".fit")) {
     const one = grp.classList.contains("st-one");
     grp.classList.add("measuring");
@@ -1279,6 +1284,28 @@ function fitTables() {
       if (each >= FIT_MIN_COL) cap = Math.min(cap, Math.floor(each));
     }
     if (need) grp.style.setProperty("--col", Math.min(need, cap) + "px");
+  }
+  // A picked league's table, and the All Time tables: # and Team stay put while the rest scrolls (owner). RD to Away (.eq)
+  // share the widest one's width (owner). Where every column fits beside a readable name nothing
+  // scrolls; else Team takes what # and three stats columns leave of the room; on All Time, what the first
+  // `data-lead` (W-L and Win %) leave, so the others start off screen (owner).
+  for (const box of mores) {
+    const room = box.parentElement.clientWidth, edge = box.offsetWidth - box.clientWidth;
+    const ths = [...box.querySelectorAll("th")], eq = ths.filter(th => th.classList.contains("eq"));
+    const wide = th => Math.ceil(th.getBoundingClientRect().width);
+    eq.forEach(th => { th.style.minWidth = ""; });
+    const each = Math.max(...eq.map(wide)), rank = wide(ths[0]);
+    const stats = ths.slice(2).map(th => eq.includes(th) ? each : wide(th));
+    const sum = ns => ns.reduce((n, w) => n + w, 0), all = sum(stats);
+    const three = Math.max(...stats.slice(2).map((_, i) => sum(stats.slice(i, i + 3))));
+    const usual = ST_STD - edge - rank - sum(stats.filter((_, i) => !ths[i + 2].classList.contains("more")));
+    const left = room - edge - rank;
+    const team = Math.min(usual, left - all >= 160 ? left - all : Math.max(left - (box.dataset.lead ? sum(stats.slice(0, +box.dataset.lead)) : three), 60));
+    eq.forEach(th => { th.style.minWidth = each + "px"; });
+    box.style.width = Math.min(room, rank + team + all + edge) + "px";
+    box.querySelector("table").style.width = rank + team + all + "px";
+    // Where # really ends, so nothing shows between it and Team.
+    box.style.setProperty("--rk", ths[0].getBoundingClientRect().width + "px");
   }
 }
 // One fit per frame, however many tables drew in it (each stTable fill asks for one).
@@ -1391,6 +1418,7 @@ function standingsBody(st) {
   // All Time (owner): a win-percentage column after W-L, and every table sortable.
   const allTime = st.season === "all";
   const wl = { label: "W-L", cell: r => ({ text: `${r.w}-${r.l}` }), sort: r => r.w - r.l };
+  const more = allTime ? " st-more" : "", lead = allTime ? 2 : null;      // see fitTables
   const pctCol = allTime ? [{ label: "Win %", cell: r => ({ text: fmtPct(r.pct) }), sort: r => r.pct }] : [];
 
   if (state.board === "gl" && st.bracket && state.glSection === "bracket") {
@@ -1418,7 +1446,7 @@ function standingsBody(st) {
       { label: "WC GB", cell: r => ({ text: fmtGlGb(r.wc_gb) }), sort: r => num(r.wc_gb), asc: true }];
     for (const d of st.greater) {
       wrap.append(h("section", { class: "div-block" }, h("h3", {}, [d.emoji, d.name].filter(Boolean).join(" ")),
-        h("div", { class: "tbl" }, stTable(d.rows, [
+        h("div", { class: "tbl" + more, "data-lead": lead }, stTable(d.rows, [
           teamCol(st),
           wl, ...pctCol, ...gbCols,
           { label: "RD", cell: r => ({ text: signed(r.rd) }), sort: r => r.rd },
@@ -1452,7 +1480,7 @@ function standingsBody(st) {
       recCol("Home", r => r.home), recCol("Away", r => r.away)].filter(Boolean);
   };
   const wholeLeague = key => st.league_tables[key]
-    ? h("div", { class: "tbl st-std st-more" }, table(st.league_tables[key], moreCols(key)))
+    ? h("div", { class: "tbl st-std st-more", "data-lead": lead }, table(st.league_tables[key], moreCols(key)))
     : h("div", { class: "state" }, `${lgName(key) || "This league"} has no standings for ${st.season === "all" ? "All Time" : `Season ${st.season}`}.`);
   const llNote = st.final ? "" : "🔒 place decided. ⬆️ top 2 guaranteed. " +
     "Faded: can no longer finish 1st. Faded and struck through: can no longer finish 2nd.";
@@ -1514,7 +1542,7 @@ function standingsBody(st) {
     // One table, the page's only one, so no card title; every column sorts, which replaced
     // the Run Difference Rankings card (re-sort by RD; owner, 2026-12-24). The file holds
     // every Lesser team; the first `kumite_show` are drawn until the viewer sorts.
-    const kumite = h("div", { class: "tbl st-std" }, stTable(st.kumite, [
+    const kumite = h("div", { class: "tbl st-std" + more, "data-lead": lead }, stTable(st.kumite, [
         teamCol(st, lgEmoji), wl, ...pctCol,
         { label: "GB", cell: r => ({ text: fmtGb(r.gb), cls: "shade", style: kShade(r.gb) }),
           sort: r => r.gb ?? 0, asc: true },
@@ -1543,7 +1571,7 @@ function standingsBody(st) {
     // All leagues: Knife Fight Rankings first (live seasons only: summed over All Time it
     // means nothing), then every league's top 10.
     body.append(h("div", { class: "st-grid fit" }, allTime || !st.knife_fight ? null : knifeCard(),
-      (st.leagues || []).map(l => stCard(lgName(l.key), null, table(st.league_tables[l.key].slice(0, 10))))));
+      (st.leagues || []).map(l => stCard(lgName(l.key), null, h("div", { class: more.trim() || null, "data-lead": lead }, table(st.league_tables[l.key].slice(0, 10)))))));
   }
   return note(llNote);
 }
@@ -1597,7 +1625,7 @@ const poolName = (title, r, total) => total ? "Teams" : title === "Batting" ? "B
 // Series wins, then division pennants. Lesser: Kumites, league titles, players promoted.
 function trophies(tid) {
   const list = (state.top.trophies || [])
-    .map(([e, teams]) => [e, (teams[tid] || []).filter(n => n <= state.index.season).length]).filter(x => x[1]);
+    .map(([e, teams]) => [e, (teams[tid] || []).filter(n => isAll() || n <= state.index.season).length]).filter(x => x[1]);
   return list.length ? h("div", { class: "trophies" }, list.map(([e, k]) => h("span", {}, `${e}x${k}`))) : null;
 }
 
@@ -1671,7 +1699,7 @@ function setPageTeam(tid) {
 
 async function renderTeamTab(view) {
   const key = state.board;
-  const activeOnly = store.get("active_only") !== "0";      // on by default
+  const activeOnly = store.get("active_only") !== "0" && !isAll();      // on by default
   const box = h("input", { type: "checkbox", checked: activeOnly,
     onchange: e => { store.set("active_only", e.target.checked ? "1" : "0"); render(); } });
   if (!teamBoards().includes(key)) {
@@ -1745,7 +1773,7 @@ async function renderTeamTab(view) {
   view.append(h("div", { class: "team-row" },
     h("div", { class: "team-head", style: t.color ? `--tc:${t.color}` : null },
       h("h2", {}, [t.league_emoji, t.emoji].filter(Boolean).join(""), " ", t.name)),
-    trophies(tid), h("span", { class: "spacer" }), shown !== "roster" ? null : h("label", { class: "field" }, box, "Active Players Only")));
+    trophies(tid), h("span", { class: "spacer" }), shown !== "roster" || isAll() ? null : h("label", { class: "field" }, box, "Active Players Only")));
   if (charts) { view.append(teamCharts(file, page)); drawCharts(); return; }
   if (shown === "history") { view.append(teamHistory(tid)); return; }
   view.append(teamTable("Batting", page.batting, file.cols.batting, activeOnly));
@@ -1769,7 +1797,7 @@ function teamHistory(tid) {
   const path = state.top.history.replace("{shard}", tid.slice(-1));
   const box = h("div", { class: "tbl st-hist" }), kind = HISTORY[state.board === "gl" ? "gl" : "ll"];
   const draw = file => {
-    const rows = (file[tid] || []).filter(r => r[0] <= state.index.season);
+    const rows = (file[tid] || []).filter(r => isAll() || r[0] <= state.index.season);
     const th = (label, l) => h("th", { class: l ? "l" : null, scope: "col" }, label);
     box.replaceChildren(h("table", { class: "st" },
       h("thead", {}, h("tr", {}, th("S"), th(kind.lg), th("Name", true), th("W-L"), th("RD"), th(kind.place), th(kind.seed), th(kind.round))),
@@ -1797,6 +1825,7 @@ function teamHistory(tid) {
 // differential], the last three running totals (team_pages_web.py `_game_log`).
 // The axis is always the whole season (owner), so a bar is as wide on day 10 as on day 240. A
 // team plays once every two days, so each two-day slot is a bar; two games in one slot share it.
+// All Time has a bar per season (owner): [season, W, L, RD, then the running W, L, RD].
 const SEASON_DAYS = 240;
 let chartDraw = null;
 function drawCharts() { chartDraw?.(); }
@@ -1809,7 +1838,7 @@ function teamCharts(file, page) {
     if (text != null) el.textContent = text;
     return el;
   };
-  const games = page.games;
+  const all = isAll(), games = page.games;
   // Hover (owner): the game, the opponent, then record, RD and streak, a row each. An opponent
   // too long for one row starts on the first and wraps.
   const pen = document.createElement("canvas").getContext("2d");
@@ -1817,33 +1846,35 @@ function teamCharts(file, page) {
   pen.font = `${tipCss.fontWeight} ${tipCss.fontSize} ${tipCss.fontFamily}`;
   let run = 0;
   const tips = games.map(([d, o, rs, ra, w, l, rd]) => {
+    if (all) return `Season ${d}: ${o}-${rs}, RD ${signed(ra)}\nTotal: ${w}-${l}, RD ${signed(rd)}`;
     const f = file.opponents[o] || {}, won = rs > ra;
     run = won ? Math.max(run, 0) + 1 : Math.min(run, 0) - 1;
     const vs = `vs ${[f.emoji, f.name || "a former team"].filter(Boolean).join(" ")}`;
     return `Day ${d}: ${won ? "W" : "L"} ${rs}-${ra}${pen.measureText(vs).width > 270 ? " " : "\n"}${vs}\n` +
       `${w}-${l}, RD ${signed(rd)} (${Math.abs(run)} ${won ? "W" : "L"} streak)`;
   });
-  const slotOf = d => Math.floor((d - 1) / 2), inSlot = {};
+  const slots = all ? state.top.season + 1 : SEASON_DAYS / 2;
+  const slotOf = d => all ? d : Math.floor((d - 1) / 2), inSlot = {};
   const place = games.map(([d]) => [slotOf(d), (inSlot[slotOf(d)] = (inSlot[slotOf(d)] || 0) + 1) - 1]);
   const chart = (title, vals) => {
     const box = h("section", { class: "chart div-block" }, h("h3", {}, title));
     const draw = () => {
       const W = Math.max(280, box.clientWidth), H = W < 560 ? 220 : 300, L = 42, R = 14, T = 14, B = 28;
       const lo = Math.min(0, ...vals), hi = Math.max(0, ...vals);
-      const step = [1, 2, 5, 10, 20, 25, 50, 100, 200, 250, 500].find(x => (hi - lo) / x <= 6) || 1000;
+      const step = [1, 2, 5, 10, 20, 25, 50, 100, 200, 250, 500, 1000, 2000].find(x => (hi - lo) / x <= 6) || 5000;
       const y0 = Math.floor(lo / step) * step, y1 = Math.max(y0 + step, Math.ceil(hi / step) * step);
-      const y = v => T + (y1 - v) / (y1 - y0) * (H - T - B), slot = (W - L - R) / (SEASON_DAYS / 2);
-      const bars = place.map(([k, n]) => { const w = slot / inSlot[k]; return { x: L + k * slot + n * w, w }; });
-      const svg = s("svg", { viewBox: `0 0 ${W} ${H}`, height: H, role: "img", "aria-label": `${title}, game by game` });
+      const y = v => T + (y1 - v) / (y1 - y0) * (H - T - B), slot = (W - L - R) / slots;
+      const bars = place.map(([k, n]) => { const w = slot / inSlot[k]; const gap = all ? w * .08 : 0; return { x: L + k * slot + n * w + gap, w: w - 2 * gap }; });
+      const svg = s("svg", { viewBox: `0 0 ${W} ${H}`, height: H, role: "img", "aria-label": `${title}, ${all ? "season by season" : "game by game"}` });
       for (let v = y0; v <= y1; v += step) {
         svg.append(s("line", { class: "gl", x1: L, x2: W - R, y1: y(v), y2: y(v) }),
           s("text", { x: L - 7, y: y(v) + 4, "text-anchor": "end" }, v));
       }
-      vals.forEach((v, i) => { if (v) svg.append(s("rect", { class: v > 0 ? "up" : "dn", x: bars[i].x, width: bars[i].w + .3,
+      vals.forEach((v, i) => { if (v) svg.append(s("rect", { class: v > 0 ? "up" : "dn", x: bars[i].x, width: bars[i].w + (all ? 0 : .3),
         y: Math.min(y(v), y(0)), height: Math.abs(y(v) - y(0)) })); });
       svg.append(s("line", { class: "zero", x1: L, x2: W - R, y1: y(0), y2: y(0) }));
-      const every = W < 560 ? 40 : 20;
-      for (let d = every; d <= SEASON_DAYS; d += every) svg.append(
+      const every = all ? (W < 560 ? 2 : 1) : W < 560 ? 40 : 20;
+      for (let d = all ? 0 : every; d <= (all ? slots - 1 : SEASON_DAYS); d += every) svg.append(
         s("text", { x: L + (slotOf(d) + .5) * slot, y: H - 9, "text-anchor": "middle" }, d));
       vals.forEach((v, i) => svg.append(s("rect", { class: "hot", x: bars[i].x, width: bars[i].w, y: T, height: H - T - B, "data-tip": tips[i] })));
       box.querySelector("svg")?.remove();
